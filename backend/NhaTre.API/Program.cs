@@ -240,6 +240,7 @@ builder.Services.AddScoped<IValidator<QuickHealthStatusRequest>, QuickHealthStat
 builder.Services.AddScoped<IValidator<BatchQuickHealthStatusRequest>, BatchQuickHealthStatusRequestValidator>();
 builder.Services.AddScoped<IValidator<GrowthMeasurementRequest>, GrowthMeasurementRequestValidator>();
 builder.Services.AddScoped<IValidator<UpdateHealthNotesRequest>, UpdateHealthNotesRequestValidator>();
+builder.Services.AddScoped<IValidator<UpdateChildAllergensRequest>, UpdateChildAllergensRequestValidator>();
 builder.Services.AddScoped<IIncidentRepository, IncidentRepository>();
 builder.Services.AddScoped<IIncidentService, IncidentService>();
 builder.Services.AddScoped<IValidator<CreateIncidentRequest>, CreateIncidentRequestValidator>();
