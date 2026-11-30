@@ -8,8 +8,9 @@ namespace NhaTre.Application.Services;
 
 // FR-CLASS-01: Admin xếp trẻ vào lớp đang hoạt động của khối khớp tuổi và gán giáo viên chủ nhiệm (D39 mục 3).
 // FR-CLASS-02: Admin phân công giáo viên phụ cho lớp.
-// FR-CLASS-03: Admin tạo, sửa và lưu trữ lớp trong 3 khối cố định; FR-CLASS-04 (phần sửa lớp): không hạ sĩ
-// số tối đa dưới số trẻ đang có.
+// FR-CLASS-03: Admin tạo, sửa và lưu trữ lớp trong 3 khối cố định.
+// FR-CLASS-04: không hạ sĩ số tối đa dưới số trẻ đang có, không xếp trẻ vào lớp đã đủ sĩ số tối đa. Sĩ số tối
+// thiểu không chặn xếp hay gỡ trẻ, GET /api/classes trả minCapacity và childCount để giao diện cảnh báo.
 // Quản lý lớp, xếp lớp, gán giáo viên chủ nhiệm và giáo viên phụ không thuộc 8 sự kiện của security_events (D50)
 public class ClassService : IClassService
 {
@@ -61,11 +62,12 @@ public class ClassService : IClassService
         if (targetClass is null)
             return new ClassResult(ClassOutcome.ClassNotFound);
 
-        if (!await _classRepository.GradeLevelExistsAsync(request.GradeLevelId))
-            return new ClassResult(ClassOutcome.GradeLevelNotFound);
-
+        // Mọi thao tác trên lớp đã lưu trữ là 409 dù body gửi gì, nên xét trước khối (góp ý review PR #103)
         if (targetClass.ArchivedAtUtc is not null)
             return new ClassResult(ClassOutcome.ClassArchived);
+
+        if (!await _classRepository.GradeLevelExistsAsync(request.GradeLevelId))
+            return new ClassResult(ClassOutcome.GradeLevelNotFound);
 
         var name = request.Name.Trim();
 
@@ -126,7 +128,8 @@ public class ClassService : IClassService
 
         // Repository khóa dòng lớp rồi mới ghi. UPDATE chỉ khớp khi khối của lớp và ngày sinh của trẻ vẫn là
         // giá trị vừa dùng để xét tuổi: Admin đổi khối hay Kế toán sửa ngày sinh giữa lúc đọc và lúc ghi thì
-        // không xếp, tránh trẻ nằm ở lớp không khớp tuổi
+        // không xếp, tránh trẻ nằm ở lớp không khớp tuổi. Sĩ số tối đa (BR-CLASS-06) chỉ xét trong repository,
+        // sau khi khóa, vì số trẻ đếm trước lúc khóa có thể đã cũ
         var outcome = await _classRepository.AssignClassAsync(
             child.ChildId, targetClass.Id, targetClass.GradeLevelId, child.DateOfBirth);
 
@@ -135,6 +138,66 @@ public class ClassService : IClassService
 
         return new ClassPlacementResult(ClassOutcome.Success,
             child with { ClassId = targetClass.Id, ClassName = targetClass.Name });
+    }
+
+    // D39 mục 21: xếp nhiều trẻ vào một lớp, tất cả hoặc không. Mọi quy tắc của route từng trẻ giữ nguyên và xét
+    // cùng thứ tự: 404 trẻ → 404 lớp → 409 lớp đã lưu trữ → 409 trẻ đã ở lớp này → 400 sai tuổi → 409 lớp không
+    // đủ chỗ cho cả lô (hoặc khối, ngày sinh vừa đổi). Xét hết cả lô trước khi ghi, nên một trẻ vi phạm thì không
+    // trẻ nào được xếp (AC-CLASS-13)
+    public async Task<BatchClassPlacementResult> AssignClassBatchAsync(BatchAssignClassRequest request)
+    {
+        // Validator đã chặn id trùng, nên thiếu dòng nào là có trẻ chưa có hồ sơ nhập học (BR-CLASS-02)
+        var foundChildren = await _classRepository.FindPlacementsAsync(request.ChildIds);
+
+        if (foundChildren.Count != request.ChildIds.Count)
+            return new BatchClassPlacementResult(ClassOutcome.ChildNotFound);
+
+        // Message lỗi và response theo thứ tự trẻ trong request
+        var childrenById = foundChildren.ToDictionary(c => c.ChildId);
+        var children = request.ChildIds.Select(id => childrenById[id]).ToList();
+
+        var targetClass = await _classRepository.FindByIdAsync(request.ClassId);
+
+        if (targetClass is null)
+            return new BatchClassPlacementResult(ClassOutcome.ClassNotFound);
+
+        // BR-CLASS-03: không xếp được trẻ vào lớp đã lưu trữ
+        if (targetClass.ArchivedAtUtc is not null)
+            return new BatchClassPlacementResult(ClassOutcome.ClassArchived);
+
+        var alreadyInClass = children
+            .Where(c => c.ClassId == targetClass.Id)
+            .Select(c => c.FullName)
+            .ToList();
+
+        if (alreadyInClass.Count > 0)
+            return new BatchClassPlacementResult(ClassOutcome.AlreadyInClass, InvalidChildNames: alreadyInClass);
+
+        // BR-CLASS-03: tuổi từng trẻ tính từ ngày sinh đã lưu, cả lô dùng chung một ngày hôm nay
+        var today = TodayInVietnam();
+        var ageMismatch = children
+            .Where(c => !ClassAgeRules.FitsAgeRange(
+                ClassAgeRules.AgeInMonths(c.DateOfBirth, today),
+                targetClass.GradeLevel.MinAgeMonths,
+                targetClass.GradeLevel.MaxAgeMonths))
+            .Select(c => c.FullName)
+            .ToList();
+
+        if (ageMismatch.Count > 0)
+            return new BatchClassPlacementResult(ClassOutcome.AgeMismatch, InvalidChildNames: ageMismatch);
+
+        // Như route từng trẻ: sĩ số (BR-CLASS-06) chỉ xét trong repository sau khi khóa dòng lớp, và chỉ ghi khi
+        // khối của lớp, ngày sinh của từng trẻ vẫn là giá trị vừa dùng để xét tuổi
+        var outcome = await _classRepository.AssignClassBatchAsync(
+            targetClass.Id,
+            targetClass.GradeLevelId,
+            children.ToDictionary(c => c.ChildId, c => c.DateOfBirth));
+
+        if (outcome != ClassOutcome.Success)
+            return new BatchClassPlacementResult(outcome);
+
+        return new BatchClassPlacementResult(ClassOutcome.Success,
+            children.Select(c => c with { ClassId = targetClass.Id, ClassName = targetClass.Name }).ToList());
     }
 
     public async Task<ClassResult> AssignHomeroomTeacherAsync(Guid classId, AssignHomeroomTeacherRequest request)
