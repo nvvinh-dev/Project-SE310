@@ -70,3 +70,19 @@ export const descriptionRules: FieldRules = {
       value.trim().length <= 1000 || "Mô tả sự cố không được dài quá 1000 ký tự.",
   },
 };
+
+// Lỗi một dòng của route hàng loạt: "items[3].notes: Ghi chú không được để trống." (BatchRequests.cs)
+const BATCH_ROW_ERROR_REGEX = /^items\[(\d+)\]\.(\w+):\s*(.*)$/;
+
+export interface BatchRowError {
+  index: number;
+  field: string;
+  message: string;
+}
+
+// Tách lỗi theo dòng; lỗi của cả danh sách (không có chỉ số) trả null để hiện chung
+export function parseBatchRowError(error: string): BatchRowError | null {
+  const match = BATCH_ROW_ERROR_REGEX.exec(error);
+  if (!match) return null;
+  return { index: Number(match[1]), field: match[2], message: match[3] };
+}

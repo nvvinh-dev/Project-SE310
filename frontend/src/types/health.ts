@@ -50,6 +50,11 @@ export interface QuickHealthStatusRequest {
   notes: string;
 }
 
+// D39 mục 21: ghi cho nhiều trẻ một lần, tối đa 50 dòng; một dòng sai là 400 cho cả lô
+export interface BatchQuickHealthStatusRequest {
+  items: QuickHealthStatusRequest[];
+}
+
 export interface QuickHealthStatusResponse {
   id: string;
   childId: string;

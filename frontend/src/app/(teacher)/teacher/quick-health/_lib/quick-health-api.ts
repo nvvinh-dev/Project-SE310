@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/axios";
 import type { ApiResponse } from "@/types/auth";
 import type {
+  BatchQuickHealthStatusRequest,
   QuickHealthStatusRequest,
   QuickHealthStatusResponse,
 } from "@/types/health";
@@ -28,6 +29,26 @@ export function useCreateQuickHealthStatus() {
     },
     onError: () => {
       // Khi trẻ không còn thuộc lớp (404), làm mới danh sách lớp
+      void queryClient.invalidateQueries({ queryKey: HOMEROOM_CHILDREN_QUERY_KEY });
+    },
+  });
+}
+
+// Ghi sức khỏe nhanh cho cả lớp (SCR-TCH-03, FR-HEALTH-01). 400 thì không dòng nào được lưu, lỗi
+// từng dòng có dạng "items[3].notes: ..." (AC-HEALTH-19)
+export function useCreateQuickHealthStatusesBatch() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (request: BatchQuickHealthStatusRequest) => {
+      const res = await apiClient.post<ApiResponse<QuickHealthStatusResponse[]>>(
+        "/api/quick-health-statuses/batch",
+        request
+      );
+      return res.data.data ?? [];
+    },
+    onError: () => {
+      // Có trẻ vừa rời lớp (404): làm mới danh sách lớp
       void queryClient.invalidateQueries({ queryKey: HOMEROOM_CHILDREN_QUERY_KEY });
     },
   });
