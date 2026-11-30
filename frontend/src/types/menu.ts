@@ -19,9 +19,14 @@ export const MENU_DAY_LABELS: Record<MenuDayOfWeek, string> = {
   7: "Chủ nhật",
 };
 
+// allergenCodes là mã trong danh mục dị nguyên (GET /api/allergens), xếp theo thứ tự danh mục; rỗng là ngày đó
+// không có dị nguyên. matchedAllergenCodes chỉ có khi Phụ huynh xem kèm childId: dị nguyên của ngày trùng với
+// dị nguyên của con (rỗng là không trùng); không kèm childId thì null (FR-MENU-03, D39 mục 19)
 export interface MenuEntryResponse {
   dayOfWeek: MenuDayOfWeek;
   description: string;
+  allergenCodes: string[];
+  matchedAllergenCodes: string[] | null;
 }
 
 // weekStartDate là ngày thứ Hai, dạng yyyy-MM-dd. Entries xếp theo ngày, chỉ gồm những ngày có thực đơn
@@ -31,9 +36,11 @@ export interface WeeklyMenuResponse {
   entries: MenuEntryResponse[];
 }
 
+// allergenCodes không trùng mã, chỉ gồm mã trong danh mục; mã sai hay trùng → 400 (FR-MENU-03)
 export interface MenuEntryRequest {
   dayOfWeek: MenuDayOfWeek;
   description: string;
+  allergenCodes: string[];
 }
 
 // Tạo thực đơn cho tuần chưa có: entries chỉ gồm những ngày có mô tả, 1–7 ngày

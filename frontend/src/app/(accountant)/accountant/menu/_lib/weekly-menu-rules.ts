@@ -6,9 +6,10 @@ import {
 } from "@/types/menu";
 
 // Mỗi ô là mô tả của một ngày, chỉ số 0 ứng với thứ Hai (dayOfWeek = chỉ số + 1). Ô trống là ngày không có
-// thực đơn
+// thực đơn. allergenCodes cùng chỉ số: mã dị nguyên đã chọn của ngày đó, giữ theo thứ tự danh mục (FR-MENU-03)
 export interface WeeklyMenuFormValues {
   descriptions: string[];
+  allergenCodes: string[][];
 }
 
 export const MAX_MENU_DESCRIPTION_LENGTH = 1000;
@@ -30,6 +31,10 @@ export const EMPTY_MENU_MESSAGE = "Thực đơn tuần phải có ít nhất m�
 
 type FieldRules = { validate: Record<string, (value: string) => true | string> };
 
+type AllergenFieldRules = {
+  validate: Record<string, (value: string[], values: WeeklyMenuFormValues) => true | string>;
+};
+
 // Khớp MenuRuleExtensions của backend: đo sau khi trim vì backend lưu bản đã trim. Ô trống hợp lệ: ngày đó
 // không gửi lên
 export function menuDescriptionRules(dayOfWeek: MenuDayOfWeek): FieldRules {
@@ -42,19 +47,34 @@ export function menuDescriptionRules(dayOfWeek: MenuDayOfWeek): FieldRules {
   };
 }
 
-// Ngày không có trong entries thì để ô trống (SCR-ACC-06, Hành vi 1)
-export function toWeeklyMenuFormValues(menu: WeeklyMenuResponse | null): WeeklyMenuFormValues {
+// Ngày không có món thì không gửi lên, nên dị nguyên đã chọn của ngày đó sẽ mất mà Kế toán không biết. Chặn Lưu
+// và báo dưới nhóm ô dị nguyên. Quy tắc chỉ có ở client: backend không nhận ngày không có mô tả
+export function menuAllergenRules(dayOfWeek: MenuDayOfWeek, index: number): AllergenFieldRules {
   return {
-    descriptions: MENU_DAYS_OF_WEEK.map(
-      (dayOfWeek) => menu?.entries.find((entry) => entry.dayOfWeek === dayOfWeek)?.description ?? ""
-    ),
+    validate: {
+      hasDescription: (codes, values) =>
+        codes.length === 0 ||
+        (values.descriptions[index] ?? "").trim() !== "" ||
+        `Thực đơn ${DAY_NAMES_IN_MESSAGE[dayOfWeek]} đã chọn dị nguyên nhưng chưa có món: nhập món hoặc bỏ chọn dị nguyên.`,
+    },
   };
 }
 
-// Chỉ gửi những ngày còn mô tả, đã trim (SCR-ACC-06, Hành vi 2 và 3)
+// Ngày không có trong entries thì để ô trống, không dị nguyên (SCR-ACC-06, Hành vi 1)
+export function toWeeklyMenuFormValues(menu: WeeklyMenuResponse | null): WeeklyMenuFormValues {
+  const entryOf = (dayOfWeek: MenuDayOfWeek) => menu?.entries.find((entry) => entry.dayOfWeek === dayOfWeek);
+  return {
+    descriptions: MENU_DAYS_OF_WEEK.map((dayOfWeek) => entryOf(dayOfWeek)?.description ?? ""),
+    allergenCodes: MENU_DAYS_OF_WEEK.map((dayOfWeek) => entryOf(dayOfWeek)?.allergenCodes ?? []),
+  };
+}
+
+// Chỉ gửi những ngày còn mô tả, đã trim (SCR-ACC-06, Hành vi 2 và 3). Mỗi ngày gửi đủ mã dị nguyên: sửa thì
+// backend thay toàn bộ, ngày gửi rỗng là bỏ hết dị nguyên của ngày đó (FR-MENU-03)
 export function toMenuEntries(values: WeeklyMenuFormValues): MenuEntryRequest[] {
   return MENU_DAYS_OF_WEEK.map((dayOfWeek, index) => ({
     dayOfWeek,
     description: (values.descriptions[index] ?? "").trim(),
+    allergenCodes: values.allergenCodes[index] ?? [],
   })).filter((entry) => entry.description !== "");
 }

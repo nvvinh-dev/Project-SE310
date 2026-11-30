@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect } from "react";
-import { useForm, useWatch } from "react-hook-form";
-import { Textarea } from "@/components";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { Checkbox, Textarea } from "@/components";
 import { addDaysToDateString, formatVietnamShortDate } from "@/lib/datetime";
 import { MENU_DAYS_OF_WEEK, MENU_DAY_LABELS, type MenuEntryRequest, type WeeklyMenuResponse } from "@/types/menu";
+import type { AllergenResponse } from "../_lib/allergens-api";
 import {
   EMPTY_MENU_MESSAGE,
   MAX_MENU_DESCRIPTION_LENGTH,
+  menuAllergenRules,
   menuDescriptionRules,
   toMenuEntries,
   toWeeklyMenuFormValues,
@@ -18,6 +20,9 @@ interface WeeklyMenuFormProps {
   formId: string;
   weekStartDate: string;
   menu: WeeklyMenuResponse | null;
+  // Danh mục dị nguyên theo thứ tự của backend; trang chỉ hiện form khi đã tải xong, vì Lưu mà thiếu danh mục
+  // sẽ gửi rỗng và xóa dị nguyên đã lưu (FR-MENU-03)
+  allergens: AllergenResponse[];
   isSaving: boolean;
   // Trả thực đơn backend đã lưu; lỗi thì ném ra, trang tự hiện lỗi của mutation
   onSave: (entries: MenuEntryRequest[]) => Promise<WeeklyMenuResponse>;
@@ -30,6 +35,7 @@ export function WeeklyMenuForm({
   formId,
   weekStartDate,
   menu,
+  allergens,
   isSaving,
   onSave,
   onDirtyChange,
@@ -92,22 +98,77 @@ export function WeeklyMenuForm({
       )}
 
       {MENU_DAYS_OF_WEEK.map((dayOfWeek, index) => (
-        <Textarea
+        <div
           key={dayOfWeek}
-          label={`${MENU_DAY_LABELS[dayOfWeek]} · ${formatVietnamShortDate(
-            addDaysToDateString(weekStartDate, index)
-          ).slice(0, 5)}`}
-          placeholder={menu ? "Để trống nếu ngày này không có thực đơn" : "Món ăn trong ngày"}
-          maxLength={MAX_MENU_DESCRIPTION_LENGTH}
-          showCount
-          currentValue={descriptions?.[index] ?? ""}
-          disabled={isSaving}
-          error={errors.descriptions?.[index]?.message}
-          {...register(`descriptions.${index}`, {
-            ...menuDescriptionRules(dayOfWeek),
-            onChange: clearEmptyMenuError,
-          })}
-        />
+          className="space-y-3 border-t border-slate-200/80 pt-4 first-of-type:border-t-0 first-of-type:pt-0"
+        >
+          <Textarea
+            label={`${MENU_DAY_LABELS[dayOfWeek]} · ${formatVietnamShortDate(
+              addDaysToDateString(weekStartDate, index)
+            ).slice(0, 5)}`}
+            placeholder={menu ? "Để trống nếu ngày này không có thực đơn" : "Món ăn trong ngày"}
+            maxLength={MAX_MENU_DESCRIPTION_LENGTH}
+            showCount
+            currentValue={descriptions?.[index] ?? ""}
+            disabled={isSaving}
+            error={errors.descriptions?.[index]?.message}
+            {...register(`descriptions.${index}`, {
+              ...menuDescriptionRules(dayOfWeek),
+              onChange: clearEmptyMenuError,
+              // Xóa hay nhập món thì kiểm lại dị nguyên của ngày đó: ngày có dị nguyên phải có món
+              deps: [`allergenCodes.${index}`],
+            })}
+          />
+
+          {/* FR-MENU-03: dị nguyên của món trong ngày, chọn trong danh mục cố định. Giữ mã theo thứ tự danh mục để
+              so thay đổi với bản đã lưu không lệch vì thứ tự bấm */}
+          <Controller
+            control={control}
+            name={`allergenCodes.${index}`}
+            rules={menuAllergenRules(dayOfWeek, index)}
+            render={({ field, fieldState }) => {
+              const selected = field.value ?? [];
+              const toggle = (code: string, checked: boolean) =>
+                field.onChange(
+                  allergens
+                    .map((allergen) => allergen.code)
+                    .filter((c) => (c === code ? checked : selected.includes(c)))
+                );
+
+              return (
+                <fieldset
+                  className="space-y-2"
+                  aria-describedby={fieldState.error ? `${formId}-allergens-${index}-error` : undefined}
+                >
+                  <legend className="text-xs font-semibold text-on-surface-variant">
+                    Dị nguyên {MENU_DAY_LABELS[dayOfWeek].toLowerCase()}
+                  </legend>
+                  <div className="grid grid-cols-1 gap-x-4 gap-y-2 min-[420px]:grid-cols-2 lg:grid-cols-5">
+                    {allergens.map((allergen) => (
+                      <Checkbox
+                        key={allergen.code}
+                        label={allergen.name}
+                        checked={selected.includes(allergen.code)}
+                        disabled={isSaving}
+                        onBlur={field.onBlur}
+                        onChange={(event) => toggle(allergen.code, event.target.checked)}
+                      />
+                    ))}
+                  </div>
+                  {fieldState.error?.message && (
+                    <p
+                      id={`${formId}-allergens-${index}-error`}
+                      role="alert"
+                      className="text-xs font-medium text-error"
+                    >
+                      {fieldState.error.message}
+                    </p>
+                  )}
+                </fieldset>
+              );
+            }}
+          />
+        </div>
       ))}
     </form>
   );
