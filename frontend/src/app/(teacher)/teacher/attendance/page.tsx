@@ -402,7 +402,8 @@ export default function TeacherAttendancePage() {
       {classCheckInChildren && (
         <ClassCheckInModal
           isOpen
-          childrenToCheckIn={classCheckInChildren}
+          // Trẻ vừa rời lớp (404 rồi tải lại danh sách lớp) thì bỏ khỏi lô, gửi lại không còn 404
+          childrenToCheckIn={classCheckInChildren.filter((c) => children.some((x) => x.id === c.id))}
           isSubmitting={batchCheckInMutation.isPending}
           error={batchCheckInMutation.error}
           onSubmit={(items) => void handleSubmitClassCheckIn(items)}

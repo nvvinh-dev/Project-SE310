@@ -40,7 +40,8 @@ function whenFilled(index: number, rules: FieldRules) {
     validate: Object.fromEntries(
       Object.entries(rules.validate).map(([name, fn]) => [
         name,
-        (value: string, form: FormValues) => (isRowFilled(form.rows[index]) ? fn(value) : true),
+        (value: string, form: FormValues) =>
+          isRowFilled(form.rows?.[index]) ? fn(value) : true,
       ])
     ),
   };
@@ -61,6 +62,11 @@ export function ClassQuickHealthModal({
   onSubmit,
   onClose,
 }: ClassQuickHealthModalProps) {
+  // Dòng của form đánh số theo danh sách lúc mở hộp thoại; danh sách lớp tải lại (ví dụ sau 404 vì trẻ
+  // vừa rời lớp) thì chỉ ẩn trẻ không còn trong lớp, không dời dòng để dữ liệu đã nhập không lệch sang trẻ khác
+  const [rowChildren] = useState(childrenList);
+  const isStillInClass = (childId: string) => childrenList.some((c) => c.id === childId);
+
   const {
     register,
     handleSubmit,
@@ -68,9 +74,11 @@ export function ClassQuickHealthModal({
     formState: { errors },
   } = useForm<FormValues>({
     defaultValues: {
-      rows: childrenList.map(() => ({ mood: "", temperatureCelsius: "", notes: "" })),
+      rows: rowChildren.map(() => ({ mood: "", temperatureCelsius: "", notes: "" })),
     },
     mode: "onTouched",
+    // Dòng của trẻ đã rời lớp bị gỡ khỏi màn hình thì cũng rời khỏi form: không kiểm, không gửi
+    shouldUnregister: true,
   });
 
   const [formError, setFormError] = useState<string | null>(null);
@@ -81,7 +89,9 @@ export function ClassQuickHealthModal({
     setApiError(null);
 
     // Vị trí trong lô gửi đi → vị trí dòng trên màn hình, để gắn lỗi items[i] về đúng trẻ
-    const rowIndexes = values.rows.flatMap((row, i) => (isRowFilled(row) ? [i] : []));
+    const rowIndexes = values.rows.flatMap((row, i) =>
+      isRowFilled(row) && isStillInClass(rowChildren[i].id) ? [i] : []
+    );
     if (rowIndexes.length === 0) {
       setFormError("Nhập tình trạng cho ít nhất một trẻ.");
       return;
@@ -96,7 +106,7 @@ export function ClassQuickHealthModal({
       const row = values.rows[i];
       if (!isHealthMood(row.mood)) return;
       items.push({
-        childId: childrenList[i].id,
+        childId: rowChildren[i].id,
         mood: row.mood,
         temperatureCelsius: parseTemperatureValue(row.temperatureCelsius),
         notes: row.notes.trim(),
@@ -141,7 +151,8 @@ export function ClassQuickHealthModal({
         className="space-y-4"
       >
         <ul className="space-y-2 max-h-[55vh] overflow-y-auto pr-1">
-          {childrenList.map((child, i) => {
+          {rowChildren.map((child, i) => {
+            if (!isStillInClass(child.id)) return null;
             const rowErrors = errors.rows?.[i];
             return (
               <li
@@ -174,6 +185,8 @@ export function ClassQuickHealthModal({
                     placeholder="Ghi chú"
                     rows={1}
                     maxLength={1000}
+                    // Bảng nhiều trẻ: ô ghi chú thấp như các ô cùng dòng, kéo giãn được khi ghi dài
+                    className="min-h-11!"
                     {...register(`rows.${i}.notes`, whenFilled(i, notesRules))}
                     error={rowErrors?.notes?.message}
                     disabled={isSubmitting}
