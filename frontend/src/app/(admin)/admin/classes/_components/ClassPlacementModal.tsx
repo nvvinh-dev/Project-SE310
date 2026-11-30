@@ -12,9 +12,16 @@ import {
   Select,
 } from "@/components";
 import { toApiError } from "@/lib/axios";
-import type { ClassPlacementResponse } from "@/types/class";
+import type { ClassPlacementResponse, ClassResponse } from "@/types/class";
 import { useAssignClass, useClasses } from "../_lib/classes-api";
-import { classIdRules, formatAgeRange, formatDateOnly } from "../_lib/class-rules";
+import {
+  classIdRules,
+  formatAgeRange,
+  formatCapacity,
+  formatDateOnly,
+  groupByGradeLevel,
+  isFull,
+} from "../_lib/class-rules";
 import { PlacementClassBadge } from "./ClassBadges";
 
 interface AssignClassFormValues {
@@ -27,7 +34,7 @@ interface AssignClassModalProps {
   onSuccess: (placement: ClassPlacementResponse) => void;
 }
 
-// Xếp trẻ chưa có lớp, hoặc chuyển trẻ sang lớp khác. Ô chọn hiện cả ba lớp kèm khoảng tuổi; tuổi do
+// Xếp trẻ chưa có lớp, hoặc chuyển trẻ sang lớp khác. Ô chọn hiện mọi lớp đang hoạt động, nhóm theo khối kèm khoảng tuổi; tuổi do
 // backend tính từ ngày sinh đã lưu, sai nhóm tuổi trả 400 và hiện nguyên message (BR-CLASS-03, AC-CLASS-03)
 export function AssignClassModal({ placement, onClose, onSuccess }: AssignClassModalProps) {
   const classesQuery = useClasses();
@@ -44,16 +51,18 @@ export function AssignClassModal({ placement, onClose, onSuccess }: AssignClassM
     mode: "onTouched",
   });
 
-  // Lớp hiện tại bị khóa trong danh sách: chọn lại đúng lớp đó backend trả 409
-  const classOptions = (classesQuery.data ?? []).map((cls) => {
-    const ageRange = formatAgeRange(cls);
-    const isCurrent = cls.id === placement.classId;
-    return {
-      value: cls.id,
-      label: `${cls.name}${ageRange ? ` · ${ageRange}` : ""}${isCurrent ? " (hiện tại)" : ""}`,
-      disabled: isCurrent,
-    };
-  });
+  // Lớp nhóm theo khối, giữ thứ tự backend trả (khối rồi tên lớp). Lớp hiện tại bị khóa: chọn lại đúng
+  // lớp đó backend trả 409. Lớp đã đủ sĩ số tối đa chỉ ghi "(đã đủ)", không khóa: số trẻ trên màn hình
+  // có thể đã cũ, backend là nơi quyết định và trả 409 (SCR-ADM-03 hành vi 5, AC-CLASS-10)
+  const classGroups = groupByGradeLevel(classesQuery.data ?? []);
+  const hasClasses = classGroups.length > 0;
+
+  const classOptionLabel = (cls: ClassResponse) => {
+    const notes = [isFull(cls) ? "(đã đủ)" : "", cls.id === placement.classId ? "(hiện tại)" : ""]
+      .filter(Boolean)
+      .join(" ");
+    return `${cls.name} · ${cls.childCount} trẻ · ${formatCapacity(cls)}${notes ? ` ${notes}` : ""}`;
+  };
 
   function onSubmit(values: AssignClassFormValues) {
     assignClass.mutate({ childId: placement.childId, body: { classId: values.classId } }, { onSuccess });
@@ -71,7 +80,7 @@ export function AssignClassModal({ placement, onClose, onSuccess }: AssignClassM
       onClose={handleClose}
       size="lg"
       title={isMove ? "Chuyển lớp" : "Xếp lớp"}
-      description="Chỉ xếp được vào lớp có khoảng tuổi chứa tuổi của trẻ."
+      description="Chỉ xếp được vào lớp thuộc khối có khoảng tuổi chứa tuổi của trẻ và chưa đủ sĩ số tối đa."
       closeOnBackdropClick={!isPending}
       closeOnEscape={!isPending}
       showCloseButton={!isPending}
@@ -84,7 +93,7 @@ export function AssignClassModal({ placement, onClose, onSuccess }: AssignClassM
           message={toApiError(classesQuery.error).message}
           onRetry={retryClasses}
         />
-      ) : classOptions.length === 0 ? (
+      ) : !hasClasses ? (
         <div className="space-y-4">
           <EmptyState title="Chưa có lớp nào" message="Hệ thống chưa có lớp học nào để xếp trẻ vào." />
           <Button variant="outline" onClick={onClose} className="w-full">
@@ -111,11 +120,20 @@ export function AssignClassModal({ placement, onClose, onSuccess }: AssignClassM
               required
               autoFocus
               placeholder="Chọn lớp"
-              options={classOptions}
               helperText="Tuổi tính theo số tháng tròn từ ngày sinh đã lưu trong hồ sơ trẻ."
               error={errors.classId?.message}
               {...register("classId", classIdRules)}
-            />
+            >
+              {classGroups.map((group) => (
+                <optgroup key={group.gradeLevel.id} label={`Khối ${group.gradeLevel.name} · ${formatAgeRange(group.classes[0])}`}>
+                  {group.classes.map((cls) => (
+                    <option key={cls.id} value={cls.id} disabled={cls.id === placement.classId}>
+                      {classOptionLabel(cls)}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </Select>
           </fieldset>
 
           {/* Xếp, chuyển lớp làm trẻ hiện hoặc mất ngay ở màn hình của giáo viên (AUTH-RULE-06) */}

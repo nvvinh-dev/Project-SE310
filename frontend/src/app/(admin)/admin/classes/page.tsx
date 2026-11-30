@@ -28,6 +28,7 @@ import { useClassPlacements, useClasses } from "./_lib/classes-api";
 import { formatDateOnly } from "./_lib/class-rules";
 import { PlacementClassBadge } from "./_components/ClassBadges";
 import { ClassCards } from "./_components/ClassCards";
+import { ArchiveClassDialog, ClassFormModal } from "./_components/ClassFormModal";
 import { AssistantTeachersModal } from "./_components/AssistantTeachersModal";
 import { AssignClassModal, RemoveFromClassDialog } from "./_components/ClassPlacementModal";
 import { HomeroomTeacherModal, RemoveHomeroomTeacherDialog } from "./_components/HomeroomTeacherModal";
@@ -47,6 +48,9 @@ const EMPTY_FILTERS: FilterValues = { search: "", classFilter: "" };
 
 // Mỗi lúc chỉ mở một hộp thoại
 type DialogState =
+  | { type: "createClass" }
+  | { type: "editClass"; cls: ClassResponse }
+  | { type: "archiveClass"; cls: ClassResponse }
   | { type: "assignTeacher"; cls: ClassResponse }
   | { type: "removeTeacher"; cls: ClassResponse }
   | { type: "assistantTeachers"; cls: ClassResponse }
@@ -132,11 +136,20 @@ export default function ClassesPage() {
 
   return (
     <div className="py-8 space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold text-on-surface">Lớp và giáo viên</h1>
-        <p className="text-sm text-on-surface-variant">
-          Gán giáo viên chủ nhiệm và giáo viên phụ cho ba lớp, và xếp, chuyển, gỡ trẻ khỏi lớp theo nhóm tuổi.
-        </p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold text-on-surface">Lớp và giáo viên</h1>
+          <p className="text-sm text-on-surface-variant">
+            Tạo, sửa, lưu trữ lớp trong ba khối, đặt sĩ số, gán giáo viên chủ nhiệm và giáo viên phụ, và xếp,
+            chuyển, gỡ trẻ khỏi lớp theo nhóm tuổi.
+          </p>
+        </div>
+        <Button
+          onClick={() => setDialog({ type: "createClass" })}
+          className="self-start sm:self-auto shrink-0 min-h-11 sm:min-h-0"
+        >
+          Tạo lớp
+        </Button>
       </div>
 
       {notice && (
@@ -166,6 +179,8 @@ export default function ClassesPage() {
           Lớp
         </h2>
         <ClassCards
+          onEditClass={(cls) => setDialog({ type: "editClass", cls })}
+          onArchiveClass={(cls) => setDialog({ type: "archiveClass", cls })}
           onAssignTeacher={(cls) => setDialog({ type: "assignTeacher", cls })}
           onRemoveTeacher={(cls) => setDialog({ type: "removeTeacher", cls })}
           onEditAssistants={(cls) => setDialog({ type: "assistantTeachers", cls })}
@@ -294,6 +309,26 @@ export default function ClassesPage() {
           )}
         </div>
       </section>
+
+      {dialog?.type === "createClass" && (
+        <ClassFormModal onClose={closeDialog} onSuccess={(cls) => finish(`Đã tạo lớp ${cls.name}.`)} />
+      )}
+
+      {dialog?.type === "editClass" && (
+        <ClassFormModal
+          cls={dialog.cls}
+          onClose={closeDialog}
+          onSuccess={(cls) => finish(`Đã cập nhật lớp ${cls.name}.`)}
+        />
+      )}
+
+      {dialog?.type === "archiveClass" && (
+        <ArchiveClassDialog
+          cls={dialog.cls}
+          onClose={closeDialog}
+          onSuccess={(cls) => finish(`Đã lưu trữ lớp ${cls.name}.`)}
+        />
+      )}
 
       {dialog?.type === "assignTeacher" && (
         <HomeroomTeacherModal
