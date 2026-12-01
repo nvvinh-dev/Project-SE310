@@ -3,7 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/axios";
 import type { ApiResponse } from "@/types/auth";
+import type { ClassResponse } from "@/types/class";
 import type {
+  BulkInvoicePreviewResponse,
+  BulkInvoiceRequest,
+  BulkInvoiceResponse,
   InvoiceRequest,
   InvoiceResponse,
   InvoiceStatus,
@@ -19,6 +23,9 @@ export const INVOICES_QUERY_KEY = ["invoices"] as const;
 // Báo cáo doanh thu (SCR-ACC-03) đọc tổng thu và số hóa đơn chưa thanh toán: mọi thao tác ghi hóa đơn làm mới
 // theo tiền tố này (frontend-conventions.md §3.2)
 export const REVENUE_REPORTS_QUERY_KEY = ["revenue-reports"] as const;
+
+// Lớp đang hoạt động để chọn phạm vi lập hóa đơn hàng loạt. Khóa riêng, không dùng chung với màn hình lớp của Admin
+export const BULK_INVOICE_CLASSES_QUERY_KEY = ["bulk-invoice-classes"] as const;
 
 export interface InvoiceFilters {
   childId: string | null;
@@ -151,4 +158,57 @@ export function useRecordPayment() {
     },
     { refreshChildrenAndFeeOnError: false }
   );
+}
+
+// Lớp chọn được làm phạm vi: chỉ cần id, tên và khối. Danh sách khối suy ra từ lớp, vì chỉ trẻ ở lớp đang hoạt động
+// mới được lập hóa đơn (FR-TUITION-10): khối không có lớp nào thì cũng không có trẻ để lập
+export type BulkInvoiceClass = Pick<ClassResponse, "id" | "name" | "gradeLevel">;
+
+// Chỉ tải khi Kế toán chọn phạm vi lớp hoặc khối (SCR-ACC-02)
+export function useBulkInvoiceClasses(enabled: boolean) {
+  return useQuery({
+    queryKey: BULK_INVOICE_CLASSES_QUERY_KEY,
+    enabled,
+    queryFn: async () => {
+      const res = await apiClient.get<ApiResponse<BulkInvoiceClass[]>>("/api/classes");
+      return res.data.data ?? [];
+    },
+  });
+}
+
+// 404 (biểu phí, lớp hoặc khối không còn) nghĩa là biểu phí hay danh sách lớp đang hiện đã cũ: tải lại cả hai
+function useRefreshBulkScopeOnError() {
+  const queryClient = useQueryClient();
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: TUITION_FEES_QUERY_KEY });
+    void queryClient.invalidateQueries({ queryKey: BULK_INVOICE_CLASSES_QUERY_KEY });
+  };
+}
+
+// FR-TUITION-10: xem trước không ghi gì, luôn 200 kể cả khi không còn trẻ nào để lập
+export function usePreviewBulkInvoices() {
+  const refreshScope = useRefreshBulkScopeOnError();
+
+  return useMutation({
+    mutationFn: async (body: BulkInvoiceRequest) =>
+      unwrap(await apiClient.post<ApiResponse<BulkInvoicePreviewResponse>>("/api/invoices/bulk/preview", body)),
+    onError: refreshScope,
+  });
+}
+
+// FR-TUITION-10: lập trong một transaction, 201. Không còn trẻ nào để lập → 409 (AC-TUITION-28). Làm mới danh sách
+// hóa đơn và báo cáo doanh thu cả khi lỗi, như mọi thao tác ghi hóa đơn
+export function useCreateBulkInvoices() {
+  const queryClient = useQueryClient();
+  const refreshScope = useRefreshBulkScopeOnError();
+
+  return useMutation({
+    mutationFn: async (body: BulkInvoiceRequest) =>
+      unwrap(await apiClient.post<ApiResponse<BulkInvoiceResponse>>("/api/invoices/bulk", body)),
+    onError: refreshScope,
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: INVOICES_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: REVENUE_REPORTS_QUERY_KEY });
+    },
+  });
 }

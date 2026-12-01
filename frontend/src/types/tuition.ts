@@ -64,6 +64,53 @@ export interface RecordPaymentRequest {
   externalReference: string | null;
 }
 
+// Phạm vi lập hóa đơn hàng loạt, khớp InvoiceBulkScopeTypes của backend (FR-TUITION-10), phân biệt hoa thường
+export type InvoiceBulkScopeType = "class" | "gradeLevel" | "school";
+
+export const INVOICE_BULK_SCOPE_LABELS: Record<InvoiceBulkScopeType, string> = {
+  class: "Một lớp",
+  gradeLevel: "Một khối",
+  school: "Toàn trường",
+};
+
+// id là chuỗi: Guid của lớp, id khối dạng "2" (gửi số → 400); toàn trường gửi null
+export interface BulkInvoiceScope {
+  type: InvoiceBulkScopeType;
+  id: string | null;
+}
+
+// Body chung của xem trước và lập. Không có trạng thái: hóa đơn mới luôn unpaid (BR-TUITION-09)
+export interface BulkInvoiceRequest {
+  tuitionFeeId: string;
+  amount: number;
+  description: string;
+  scope: BulkInvoiceScope;
+}
+
+// Lý do một trẻ bị bỏ qua, khớp InvoiceSkipReasons của backend
+export type InvoiceSkipReason = "DuplicateDescription";
+
+export const INVOICE_SKIP_REASON_LABELS: Record<InvoiceSkipReason, string> = {
+  DuplicateDescription: "đã có hóa đơn cùng mô tả",
+};
+
+// D45: chỉ id, họ tên trẻ bị bỏ qua và lý do
+export interface BulkInvoiceSkippedChild {
+  childId: string;
+  childFullName: string;
+  reason: InvoiceSkipReason;
+}
+
+export interface BulkInvoicePreviewResponse {
+  creatableCount: number;
+  skipped: BulkInvoiceSkippedChild[];
+}
+
+export interface BulkInvoiceResponse {
+  createdCount: number;
+  skipped: BulkInvoiceSkippedChild[];
+}
+
 export interface PaymentResponse {
   id: string;
   invoiceId: string;

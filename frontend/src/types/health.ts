@@ -121,3 +121,10 @@ export interface ChildHealthResponse {
   quickHealthStatuses: ChildQuickHealthStatusResponse[];
   growthMeasurements: ChildGrowthMeasurementResponse[];
 }
+
+// Danh mục dị nguyên cố định (FR-HEALTH-08, D39 mục 19). name là tên tiếng Việt đọc từ bảng allergens. Dùng ở
+// thực đơn tuần của Kế toán (FR-MENU-03) và phía Phụ huynh, Y tế
+export interface AllergenResponse {
+  code: string;
+  name: string;
+}

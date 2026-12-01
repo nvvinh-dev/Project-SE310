@@ -5,6 +5,7 @@ import { ApiErrorAlert, Button, ConfirmDialog, ErrorAlert, Icons, LoadingSpinner
 import { toApiError } from "@/lib/axios";
 import { formatWeekRange, getMondayOfWeek, getTodayVietnamDateString } from "@/lib/datetime";
 import type { MenuEntryRequest } from "@/types/menu";
+import { useAllergens } from "./_lib/allergens-api";
 import { useCreateWeeklyMenu, useUpdateWeeklyMenu, useWeeklyMenu } from "./_lib/weekly-menus-api";
 import { WeekPicker } from "./_components/WeekPicker";
 import { WeeklyMenuForm } from "./_components/WeeklyMenuForm";
@@ -20,6 +21,7 @@ export default function WeeklyMenuPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const menuQuery = useWeeklyMenu(weekStartDate);
+  const allergensQuery = useAllergens();
   const createMenu = useCreateWeeklyMenu();
   const updateMenu = useUpdateWeeklyMenu();
 
@@ -31,6 +33,10 @@ export default function WeeklyMenuPage() {
 
   // null là tuần chưa có thực đơn; undefined là chưa tải được lần nào
   const menu = menuQuery.data;
+  // Form cần cả danh mục dị nguyên: thiếu danh mục mà vẫn cho Lưu thì PUT gửi rỗng và xóa dị nguyên đã lưu
+  // (FR-MENU-03), nên chưa tải được danh mục thì chưa hiện form
+  const allergens = allergensQuery.data;
+  const isFormReady = menu !== undefined && allergens !== undefined;
   const isSaving = createMenu.isPending || updateMenu.isPending;
   const saveError = createMenu.error ?? updateMenu.error;
 
@@ -38,6 +44,8 @@ export default function WeeklyMenuPage() {
   const loadError = menuQuery.isError ? toApiError(menuQuery.error).message : null;
   const showFullError = loadError !== null && menu === undefined;
   const retryMenu = () => void menuQuery.refetch();
+  const allergensError = allergensQuery.isError ? toApiError(allergensQuery.error).message : null;
+  const retryAllergens = () => void allergensQuery.refetch();
 
   const changeWeek = (nextWeekStartDate: string) => {
     setWeekStartDate(nextWeekStartDate);
@@ -88,7 +96,7 @@ export default function WeeklyMenuPage() {
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <WeekPicker weekStartDate={weekStartDate} onChange={requestWeek} disabled={isSaving} />
-        {menu !== undefined && (
+        {isFormReady && (
           <Button
             type="submit"
             form={FORM_ID}
@@ -112,12 +120,24 @@ export default function WeeklyMenuPage() {
         <LoadingSpinner label="Đang tải thực đơn tuần..." />
       ) : showFullError ? (
         <ErrorAlert message={loadError} onRetry={retryMenu} />
-      ) : menu !== undefined ? (
+      ) : allergensQuery.isPending || (allergensError !== null && allergensQuery.isFetching) ? (
+        // Bấm "Thử lại" thì query vẫn ở trạng thái lỗi trong lúc tải lại: hiện đang tải thay cho khung lỗi
+        <LoadingSpinner label="Đang tải danh mục dị nguyên..." />
+      ) : allergensError !== null ? (
+        <ErrorAlert
+          title="Không tải được danh mục dị nguyên"
+          message={allergensError}
+          onRetry={retryAllergens}
+        />
+      ) : isFormReady ? (
         <div className="rounded-3xl border border-slate-200/90 bg-surface-container-lowest p-4 sm:p-6 shadow-sm space-y-4">
           <p className="text-sm text-on-surface-variant">
             {menu
-              ? "Ô để trống là ngày không có thực đơn: lưu lại sẽ gỡ ngày đó khỏi thực đơn tuần."
+              ? "Ô để trống là ngày không có thực đơn: lưu lại sẽ gỡ ngày đó khỏi thực đơn tuần. Ngày đã chọn dị nguyên thì xóa món và bỏ chọn hết dị nguyên mới gỡ được."
               : "Tuần này chưa có thực đơn. Nhập món cho những ngày có thực đơn rồi bấm Lưu để tạo."}
+          </p>
+          <p className="text-sm font-medium text-on-surface">
+            Chọn đủ dị nguyên có trong món. Trẻ dị ứng sẽ được cảnh báo và phụ huynh được báo khi lưu.
           </p>
 
           <ApiErrorAlert error={saveError} />
@@ -130,6 +150,7 @@ export default function WeeklyMenuPage() {
             formId={FORM_ID}
             weekStartDate={weekStartDate}
             menu={menu}
+            allergens={allergens}
             isSaving={isSaving}
             onSave={saveMenu}
             onDirtyChange={setIsDirty}

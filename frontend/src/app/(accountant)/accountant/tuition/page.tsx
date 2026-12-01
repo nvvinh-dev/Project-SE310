@@ -13,6 +13,7 @@ import {
 } from "@/types/tuition";
 import { useChildren } from "../students/_lib/children-api";
 import { useInvoices, useTuitionFee } from "./_lib/tuition-api";
+import { BulkInvoiceModal } from "./_components/BulkInvoiceModal";
 import { InvoiceFormModal, type InvoiceFormTarget } from "./_components/InvoiceFormModal";
 import { InvoiceList } from "./_components/InvoiceList";
 import { RecordPaymentModal } from "./_components/RecordPaymentModal";
@@ -31,7 +32,7 @@ function isInvoiceStatus(value: string): value is InvoiceStatus {
   return value === "unpaid" || value === "paid";
 }
 
-// SCR-ACC-02: biểu phí chung, hóa đơn từng trẻ và ghi nhận đã thu (FR-TUITION-01, 02, 06). Không xóa biểu phí,
+// SCR-ACC-02: biểu phí chung, hóa đơn từng trẻ, lập hóa đơn hàng loạt và ghi nhận đã thu (FR-TUITION-01, 02, 06, 10). Không xóa biểu phí,
 // không xóa hóa đơn (D40 mục 1)
 export default function TuitionPage() {
   const feeQuery = useTuitionFee();
@@ -45,6 +46,8 @@ export default function TuitionPage() {
   const [feeFormTarget, setFeeFormTarget] = useState<{ fee: TuitionFeeResponse | null } | null>(null);
   const [invoiceTarget, setInvoiceTarget] = useState<InvoiceFormTarget | null>(null);
   const [paymentInvoice, setPaymentInvoice] = useState<InvoiceResponse | null>(null);
+  // Chụp biểu phí lúc mở, như hộp thoại lập hóa đơn từng trẻ
+  const [bulkFee, setBulkFee] = useState<TuitionFeeResponse | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const filters = { childId: childId === ALL ? null : childId, status: isInvoiceStatus(status) ? status : null };
@@ -145,14 +148,29 @@ export default function TuitionPage() {
 
           <div className="flex flex-col gap-1.5 lg:items-end shrink-0">
             {/* Chưa có biểu phí thì không lập được hóa đơn (backend trả 409): khóa nút và nhắc tạo biểu phí trước */}
-            <Button
-              icon={<Icons.FileText />}
-              disabled={!fee}
-              onClick={() => fee && openInvoiceForm({ mode: "create", fee })}
-              className="self-start lg:self-auto whitespace-nowrap min-h-11 sm:min-h-0"
-            >
-              Lập hóa đơn
-            </Button>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button
+                variant="outline"
+                icon={<Icons.Clipboard />}
+                disabled={!fee}
+                onClick={() => {
+                  if (!fee) return;
+                  setNotice(null);
+                  setBulkFee(fee);
+                }}
+                className="whitespace-nowrap min-h-11 sm:min-h-0"
+              >
+                Lập hàng loạt
+              </Button>
+              <Button
+                icon={<Icons.FileText />}
+                disabled={!fee}
+                onClick={() => fee && openInvoiceForm({ mode: "create", fee })}
+                className="whitespace-nowrap min-h-11 sm:min-h-0"
+              >
+                Lập hóa đơn
+              </Button>
+            </div>
             {fee === null && (
               <p className="text-xs text-on-surface-variant">Tạo biểu phí trước khi lập hóa đơn.</p>
             )}
@@ -213,6 +231,19 @@ export default function TuitionPage() {
                 ? `Đã lập hóa đơn cho ${invoice.childFullName}. Phụ huynh của trẻ sẽ nhận thông báo.`
                 : `Đã lưu hóa đơn của ${invoice.childFullName}.`
             );
+          }}
+        />
+      )}
+
+      {bulkFee && (
+        <BulkInvoiceModal
+          fee={bulkFee}
+          onClose={() => setBulkFee(null)}
+          onSuccess={(result) => {
+            setBulkFee(null);
+            const skippedText =
+              result.skipped.length > 0 ? ` Bỏ qua ${result.skipped.length} trẻ đã có hóa đơn cùng mô tả.` : "";
+            setNotice(`Đã lập ${result.createdCount} hóa đơn. Phụ huynh của các trẻ sẽ nhận thông báo.${skippedText}`);
           }}
         />
       )}
