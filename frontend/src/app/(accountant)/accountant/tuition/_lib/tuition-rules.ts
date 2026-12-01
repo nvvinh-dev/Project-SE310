@@ -1,4 +1,6 @@
 import type {
+  BulkInvoiceRequest,
+  InvoiceBulkScopeType,
   InvoiceRequest,
   PaymentMethod,
   RecordPaymentRequest,
@@ -19,6 +21,16 @@ export interface InvoiceFormValues {
   amount: string;
 }
 
+// Lập hàng loạt (FR-TUITION-10): phạm vi bắt đầu rỗng, không chọn sẵn (ui-screens.md §4.3). Ô lớp và ô khối chỉ
+// dùng khi phạm vi tương ứng
+export interface BulkInvoiceFormValues {
+  description: string;
+  amount: string;
+  scopeType: InvoiceBulkScopeType | "";
+  classId: string;
+  gradeLevelId: string;
+}
+
 // Hình thức thanh toán bắt đầu rỗng, không chọn sẵn (ui-screens.md §4.3)
 export interface RecordPaymentFormValues {
   paymentMethod: PaymentMethod | "";
@@ -30,7 +42,7 @@ export const MAX_INVOICE_DESCRIPTION_LENGTH = 1000;
 export const MAX_EXTERNAL_REFERENCE_LENGTH = 100;
 
 // Quy tắc kiểm tra ô nhập, khớp TuitionFeeRequestValidator, InvoiceRequestValidator và
-// RecordPaymentRequestValidator của backend (cùng giới hạn, cùng câu thông báo). Chuỗi đo sau khi trim vì
+// RecordPaymentRequestValidator, BulkInvoiceRequestValidator của backend (cùng giới hạn, cùng câu thông báo). Chuỗi đo sau khi trim vì
 // backend lưu bản đã trim
 type FieldRules<TValues> = { validate: Record<string, (value: string, formValues: TValues) => true | string> };
 
@@ -43,7 +55,7 @@ export const feeDescriptionRules: FieldRules<TuitionFeeFormValues> = {
   },
 };
 
-export const invoiceDescriptionRules: FieldRules<InvoiceFormValues> = {
+export const invoiceDescriptionRules: FieldRules<InvoiceFormValues | BulkInvoiceFormValues> = {
   validate: {
     notEmpty: (value) => value.trim().length > 0 || "Mô tả hóa đơn không được để trống.",
     maxLength: (value) =>
@@ -73,11 +85,30 @@ function fitsAmountPrecision(value: string): boolean {
 }
 
 // Bỏ trống thì backend nhận 0, nên cùng câu "phải lớn hơn 0" như validator
-export const amountRules: FieldRules<TuitionFeeFormValues | InvoiceFormValues> = {
+export const amountRules: FieldRules<TuitionFeeFormValues | InvoiceFormValues | BulkInvoiceFormValues> = {
   validate: {
     positive: (value) => Number(value) > 0 || "Số tiền phải lớn hơn 0.",
     precision: (value) =>
       fitsAmountPrecision(value) || "Số tiền chỉ được tối đa 10 chữ số phần nguyên và 2 chữ số phần thập phân.",
+  },
+};
+
+export const bulkScopeTypeRules: FieldRules<BulkInvoiceFormValues> = {
+  validate: {
+    required: (value) => value !== "" || "Phạm vi lập hóa đơn không được để trống.",
+  },
+};
+
+export const bulkClassRules: FieldRules<BulkInvoiceFormValues> = {
+  validate: {
+    required: (value, formValues) => formValues.scopeType !== "class" || value !== "" || "Lớp không được để trống.",
+  },
+};
+
+export const bulkGradeLevelRules: FieldRules<BulkInvoiceFormValues> = {
+  validate: {
+    required: (value, formValues) =>
+      formValues.scopeType !== "gradeLevel" || value !== "" || "Khối không được để trống.",
   },
 };
 
@@ -111,6 +142,26 @@ export function toTuitionFeeRequest(values: TuitionFeeFormValues): TuitionFeeReq
 
 export function toInvoiceRequest(values: InvoiceFormValues): InvoiceRequest {
   return { childId: values.childId, description: values.description.trim(), amount: Number(values.amount) };
+}
+
+// Số tiền và mô tả mặc định lấy từ biểu phí (FR-TUITION-10)
+export function toBulkInvoiceFormValues(fee: TuitionFeeResponse): BulkInvoiceFormValues {
+  return { description: fee.description, amount: String(fee.amount), scopeType: "", classId: "", gradeLevelId: "" };
+}
+
+// Id phạm vi là chuỗi: Guid của lớp, id khối dạng "2"; toàn trường gửi null (backend trả 400 nếu kèm id)
+export function toBulkInvoiceRequest(
+  values: BulkInvoiceFormValues & { scopeType: InvoiceBulkScopeType },
+  tuitionFeeId: string
+): BulkInvoiceRequest {
+  const scopeId =
+    values.scopeType === "class" ? values.classId : values.scopeType === "gradeLevel" ? values.gradeLevelId : null;
+  return {
+    tuitionFeeId,
+    description: values.description.trim(),
+    amount: Number(values.amount),
+    scope: { type: values.scopeType, id: scopeId },
+  };
 }
 
 // Tiền mặt gửi externalReference null: gửi kèm mã thì backend trả 400 (SCR-ACC-02, Hành vi 4)
