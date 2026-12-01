@@ -3,12 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/axios";
 import type { ApiResponse } from "@/types/auth";
-
-// Phản chiếu AllergenResponse (NhaTre.Application/DTOs/Health). name là tên tiếng Việt đọc từ bảng allergens
-export interface AllergenResponse {
-  code: string;
-  name: string;
-}
+import type { AllergenResponse } from "@/types/health";
 
 export const ALLERGENS_QUERY_KEY = ["allergens"] as const;
 

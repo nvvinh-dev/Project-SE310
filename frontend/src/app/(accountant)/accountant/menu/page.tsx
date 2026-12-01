@@ -120,7 +120,8 @@ export default function WeeklyMenuPage() {
         <LoadingSpinner label="Đang tải thực đơn tuần..." />
       ) : showFullError ? (
         <ErrorAlert message={loadError} onRetry={retryMenu} />
-      ) : allergensQuery.isPending ? (
+      ) : allergensQuery.isPending || (allergensError !== null && allergensQuery.isFetching) ? (
+        // Bấm "Thử lại" thì query vẫn ở trạng thái lỗi trong lúc tải lại: hiện đang tải thay cho khung lỗi
         <LoadingSpinner label="Đang tải danh mục dị nguyên..." />
       ) : allergensError !== null ? (
         <ErrorAlert
@@ -132,7 +133,7 @@ export default function WeeklyMenuPage() {
         <div className="rounded-3xl border border-slate-200/90 bg-surface-container-lowest p-4 sm:p-6 shadow-sm space-y-4">
           <p className="text-sm text-on-surface-variant">
             {menu
-              ? "Ô để trống là ngày không có thực đơn: lưu lại sẽ gỡ ngày đó khỏi thực đơn tuần."
+              ? "Ô để trống là ngày không có thực đơn: lưu lại sẽ gỡ ngày đó khỏi thực đơn tuần. Ngày đã chọn dị nguyên thì xóa món và bỏ chọn hết dị nguyên mới gỡ được."
               : "Tuần này chưa có thực đơn. Nhập món cho những ngày có thực đơn rồi bấm Lưu để tạo."}
           </p>
           <p className="text-sm font-medium text-on-surface">

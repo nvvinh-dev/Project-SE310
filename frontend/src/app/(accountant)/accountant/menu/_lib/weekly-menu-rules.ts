@@ -1,4 +1,5 @@
 import {
+  MENU_DAY_LABELS,
   MENU_DAYS_OF_WEEK,
   type MenuDayOfWeek,
   type MenuEntryRequest,
@@ -48,14 +49,15 @@ export function menuDescriptionRules(dayOfWeek: MenuDayOfWeek): FieldRules {
 }
 
 // Ngày không có món thì không gửi lên, nên dị nguyên đã chọn của ngày đó sẽ mất mà Kế toán không biết. Chặn Lưu
-// và báo dưới nhóm ô dị nguyên. Quy tắc chỉ có ở client: backend không nhận ngày không có mô tả
+// và báo dưới nhóm ô dị nguyên. Quy tắc chỉ có ở client: backend không nhận ngày không có mô tả. Câu báo gọi tên
+// ngày như nhãn ô ("thứ 2"), không theo câu của backend, vì nằm ngay dưới nhóm ô "Dị nguyên thứ 2"
 export function menuAllergenRules(dayOfWeek: MenuDayOfWeek, index: number): AllergenFieldRules {
   return {
     validate: {
       hasDescription: (codes, values) =>
         codes.length === 0 ||
         (values.descriptions[index] ?? "").trim() !== "" ||
-        `Thực đơn ${DAY_NAMES_IN_MESSAGE[dayOfWeek]} đã chọn dị nguyên nhưng chưa có món: nhập món hoặc bỏ chọn dị nguyên.`,
+        `Thực đơn ${MENU_DAY_LABELS[dayOfWeek].toLowerCase()} đã chọn dị nguyên nhưng chưa có món: nhập món hoặc bỏ chọn dị nguyên.`,
     },
   };
 }

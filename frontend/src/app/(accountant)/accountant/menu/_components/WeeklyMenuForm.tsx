@@ -5,7 +5,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { Checkbox, Textarea } from "@/components";
 import { addDaysToDateString, formatVietnamShortDate } from "@/lib/datetime";
 import { MENU_DAYS_OF_WEEK, MENU_DAY_LABELS, type MenuEntryRequest, type WeeklyMenuResponse } from "@/types/menu";
-import type { AllergenResponse } from "../_lib/allergens-api";
+import type { AllergenResponse } from "@/types/health";
 import {
   EMPTY_MENU_MESSAGE,
   MAX_MENU_DESCRIPTION_LENGTH,
@@ -143,7 +143,7 @@ export function WeeklyMenuForm({
                   <legend className="text-xs font-semibold text-on-surface-variant">
                     Dị nguyên {MENU_DAY_LABELS[dayOfWeek].toLowerCase()}
                   </legend>
-                  <div className="grid grid-cols-1 gap-x-4 gap-y-2 min-[420px]:grid-cols-2 lg:grid-cols-5">
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-2 lg:grid-cols-5">
                     {allergens.map((allergen) => (
                       <Checkbox
                         key={allergen.code}
