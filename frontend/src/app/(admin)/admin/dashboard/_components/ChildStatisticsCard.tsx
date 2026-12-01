@@ -7,7 +7,7 @@ import { StatisticsErrorAlert } from "./StatisticsErrorAlert";
 
 const COUNT_FORMAT = new Intl.NumberFormat("vi-VN");
 
-// Vùng 1 của SCR-ADM-01 (FR-DASH-02): tổng số trẻ và số trẻ của từng lớp. Chưa có trẻ thì hiện số 0,
+// Vùng 1 của SCR-ADM-01 (FR-DASH-02): tổng số trẻ và số trẻ của từng khối. Chưa có trẻ thì hiện số 0,
 // không dùng EmptyState (ui-screens.md SCR-ADM-01, mục Trạng thái)
 export function ChildStatisticsCard() {
   const statisticsQuery = useChildStatistics();
@@ -38,12 +38,12 @@ export function ChildStatisticsCard() {
             <span className="text-sm text-on-surface-variant">trẻ</span>
           </p>
 
-          {statistics.classes.length > 0 && (
+          {statistics.gradeLevels.length > 0 && (
             <dl className="divide-y divide-slate-100 border-t border-slate-100">
-              {statistics.classes.map((cls) => (
-                <div key={cls.className} className="flex items-center justify-between gap-3 py-2">
-                  <dt className="text-sm text-on-surface-variant break-words">{cls.className}</dt>
-                  <dd className="text-sm font-semibold text-on-surface">{COUNT_FORMAT.format(cls.childCount)}</dd>
+              {statistics.gradeLevels.map((gradeLevel) => (
+                <div key={gradeLevel.gradeLevelName} className="flex items-center justify-between gap-3 py-2">
+                  <dt className="text-sm text-on-surface-variant break-words">{gradeLevel.gradeLevelName}</dt>
+                  <dd className="text-sm font-semibold text-on-surface">{COUNT_FORMAT.format(gradeLevel.childCount)}</dd>
                 </div>
               ))}
             </dl>

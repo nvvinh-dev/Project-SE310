@@ -17,7 +17,7 @@ function formatRate(rate: number | null) {
   return rate === null ? "—" : RATE_FORMAT.format(rate);
 }
 
-// Vùng 2 của SCR-ADM-01 (FR-DASH-03): tỷ lệ có mặt của tháng hiện tại, toàn trường và từng lớp. Tháng lấy
+// Vùng 2 của SCR-ADM-01 (FR-DASH-03): tỷ lệ có mặt của tháng hiện tại, toàn trường và từng khối. Tháng lấy
 // từ year/month của API, không tự tính theo đồng hồ máy người xem
 export function AttendanceStatisticsCard() {
   const statisticsQuery = useAttendanceStatistics();
@@ -56,12 +56,12 @@ export function AttendanceStatisticsCard() {
             )}
           </div>
 
-          {statistics.classes.length > 0 && (
+          {statistics.gradeLevels.length > 0 && (
             <dl className="divide-y divide-slate-100 border-t border-slate-100">
-              {statistics.classes.map((cls) => (
-                <div key={cls.className} className="flex items-center justify-between gap-3 py-2">
-                  <dt className="text-sm text-on-surface-variant break-words">{cls.className}</dt>
-                  <dd className="text-sm font-semibold text-on-surface">{formatRate(cls.presentRate)}</dd>
+              {statistics.gradeLevels.map((gradeLevel) => (
+                <div key={gradeLevel.gradeLevelName} className="flex items-center justify-between gap-3 py-2">
+                  <dt className="text-sm text-on-surface-variant break-words">{gradeLevel.gradeLevelName}</dt>
+                  <dd className="text-sm font-semibold text-on-surface">{formatRate(gradeLevel.presentRate)}</dd>
                 </div>
               ))}
             </dl>
