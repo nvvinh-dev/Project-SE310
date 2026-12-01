@@ -7,7 +7,7 @@ import { toApiError } from "@/lib/axios";
 import type { HomeroomChildResponse } from "@/types/attendance";
 import type { QuickHealthStatusRequest } from "@/types/health";
 import { HEALTH_MOOD_OPTIONS, isHealthMood } from "@/types/health";
-import { BATCH_MAX_ITEMS } from "@/app/(teacher)/teacher/attendance/_lib/attendance-api";
+import { BATCH_MAX_ITEMS } from "@/lib/batch";
 import {
   moodRules,
   notesRules,

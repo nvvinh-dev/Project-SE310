@@ -1,5 +1,5 @@
 import { toApiError } from "@/lib/axios";
-import type { AttendanceStatus } from "@/types/attendance";
+import type { AttendanceStatus, BatchCheckInItemResponse } from "@/types/attendance";
 
 // Đọc lỗi qua toApiError (ui-screens.md §4.2): có errors thì liệt kê từng dòng, không có thì lấy
 // message của backend
@@ -38,5 +38,33 @@ export function calculateAttendanceStats(
     absentExcused,
     absentUnexcused,
     unrecorded,
+  };
+}
+
+export interface BatchCheckInSummary {
+  savedCount: number;
+  hasNewUnexcused: boolean;
+  message: string;
+}
+
+// Tóm tắt kết quả các lô đã lưu (gộp cả lô trước nếu lớp > 50 trẻ và gặp lỗi giữa chừng)
+export function summarizeBatchCheckIn(
+  results: BatchCheckInItemResponse[]
+): BatchCheckInSummary {
+  const skipped = results.filter((r) => r.alreadyCheckedIn);
+  const savedCount = results.length - skipped.length;
+  const skippedText =
+    skipped.length > 0
+      ? ` ${skipped.length} trẻ đã được điểm danh trước đó, giữ nguyên: ${skipped
+          .map((r) => r.attendance.childFullName)
+          .join(", ")}.`
+      : "";
+
+  return {
+    savedCount,
+    hasNewUnexcused: results.some(
+      (r) => !r.alreadyCheckedIn && r.attendance.status === "AbsentUnexcused"
+    ),
+    message: `Đã lưu điểm danh cho ${savedCount} trẻ.${skippedText}`,
   };
 }

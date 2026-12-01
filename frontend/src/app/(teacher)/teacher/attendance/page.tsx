@@ -7,6 +7,7 @@ import { toApiError } from "@/lib/axios";
 import type {
   AttendanceResponse,
   AttendanceStatus,
+  BatchCheckInItemResponse,
   HomeroomChildResponse,
 } from "@/types/attendance";
 import { ATTENDANCE_STATUS_LABELS } from "@/types/attendance";
@@ -18,7 +19,11 @@ import {
 } from "./_lib/attendance-api";
 import { formatVietnamDisplayDate, getTodayVietnamDateString } from "@/lib/datetime";
 import { normalizeForSearch } from "@/lib/text";
-import { calculateAttendanceStats, readApiError } from "./_lib/attendance-helpers";
+import {
+  calculateAttendanceStats,
+  readApiError,
+  summarizeBatchCheckIn,
+} from "./_lib/attendance-helpers";
 import { AttendanceFilters } from "./_components/AttendanceFilters";
 import { AttendanceStatsCards } from "./_components/AttendanceStatsCards";
 import { AttendanceList, type SubmittingCheckIn } from "./_components/AttendanceList";
@@ -56,6 +61,10 @@ export default function TeacherAttendancePage() {
   // Điểm danh cả lớp: danh sách trẻ chụp lúc mở hộp thoại (null = đang đóng)
   const [classCheckInChildren, setClassCheckInChildren] = useState<HomeroomChildResponse[] | null>(
     null
+  );
+  // Kết quả các lô đã lưu trong lần mở hộp thoại hiện tại (lớp > 50 trẻ mà lô sau gặp lỗi)
+  const [batchCommittedResults, setBatchCommittedResults] = useState<BatchCheckInItemResponse[]>(
+    []
   );
   // Có trẻ vắng không phép trong lô thì nhắc liên hệ người đón; không tự ẩn để giáo viên kịp mở
   const [showUnexcusedNotice, setShowUnexcusedNotice] = useState(false);
@@ -170,6 +179,7 @@ export default function TeacherAttendancePage() {
 
   const handleOpenClassCheckIn = () => {
     batchCheckInMutation.reset();
+    setBatchCommittedResults([]);
     setWriteError(null);
     setClassCheckInChildren(children.filter((c) => !attendanceMap.has(c.id)));
   };
@@ -179,25 +189,45 @@ export default function TeacherAttendancePage() {
   const handleSubmitClassCheckIn = async (
     items: { childId: string; status: AttendanceStatus }[]
   ) => {
+    const priorCommitted = batchCommittedResults;
     try {
-      const results = await batchCheckInMutation.mutateAsync(items);
-      const skipped = results.filter((r) => r.alreadyCheckedIn);
-      const savedCount = results.length - skipped.length;
-      const skippedText =
-        skipped.length > 0
-          ? ` ${skipped.length} trẻ đã được điểm danh trước đó, giữ nguyên: ${skipped
-              .map((r) => r.attendance.childFullName)
-              .join(", ")}.`
-          : "";
-      setSuccessNotice(`Đã lưu điểm danh cho ${savedCount} trẻ.${skippedText}`);
-      setShowUnexcusedNotice(
-        results.some((r) => !r.alreadyCheckedIn && r.attendance.status === "AbsentUnexcused")
-      );
+      const results = await batchCheckInMutation.mutateAsync({
+        items,
+        onBatchCommitted: (committed) => {
+          const committedIds = new Set(committed.map((r) => r.childId));
+          const merged = [...priorCommitted, ...committed];
+          const summary = summarizeBatchCheckIn(merged);
+
+          setBatchCommittedResults(merged);
+          setClassCheckInChildren((prev) =>
+            prev ? prev.filter((c) => !committedIds.has(c.id)) : null
+          );
+          setSuccessNotice(summary.message);
+          if (summary.hasNewUnexcused) {
+            setShowUnexcusedNotice(true);
+          }
+        },
+      });
+
+      const summary = summarizeBatchCheckIn([...priorCommitted, ...results]);
+      setSuccessNotice(summary.message);
+      if (summary.hasNewUnexcused) {
+        setShowUnexcusedNotice(true);
+      }
+      setBatchCommittedResults([]);
       setClassCheckInChildren(null);
     } catch {
-      // Lỗi hiện trong hộp thoại qua batchCheckInMutation.error; cả lô không lưu nên giữ lựa chọn
+      // Lỗi hiện trong hộp thoại qua batchCheckInMutation.error; giữ lựa chọn các trẻ chưa lưu
     }
   };
+
+  const partialBatchSummary = useMemo(
+    () =>
+      batchCommittedResults.length > 0
+        ? summarizeBatchCheckIn(batchCommittedResults).message
+        : null,
+    [batchCommittedResults]
+  );
 
   const handleResetFilters = () => {
     setSearch("");
@@ -404,10 +434,14 @@ export default function TeacherAttendancePage() {
           isOpen
           // Trẻ vừa rời lớp (404 rồi tải lại danh sách lớp) thì bỏ khỏi lô, gửi lại không còn 404
           childrenToCheckIn={classCheckInChildren.filter((c) => children.some((x) => x.id === c.id))}
+          partialSuccessMessage={partialBatchSummary}
           isSubmitting={batchCheckInMutation.isPending}
           error={batchCheckInMutation.error}
           onSubmit={(items) => void handleSubmitClassCheckIn(items)}
-          onClose={() => setClassCheckInChildren(null)}
+          onClose={() => {
+            setBatchCommittedResults([]);
+            setClassCheckInChildren(null);
+          }}
         />
       )}
 
