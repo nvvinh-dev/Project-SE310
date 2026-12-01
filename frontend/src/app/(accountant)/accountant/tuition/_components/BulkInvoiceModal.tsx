@@ -93,7 +93,6 @@ function groupSkipped(skipped: BulkInvoiceSkippedChild[]) {
 // mới lập được, đổi bất kỳ ô nào thì phải xem trước lại. Lập xong phụ huynh của từng trẻ nhận thông báo. Form giữ giá
 // trị khi chuyển sang hộp thoại xác nhận rồi quay lại (useForm mặc định không xóa giá trị của ô đã ẩn)
 export function BulkInvoiceModal({ fee, onClose, onSuccess }: BulkInvoiceModalProps) {
-  const classesQuery = useBulkInvoiceClasses();
   const previewMutation = usePreviewBulkInvoices();
   const createMutation = useCreateBulkInvoices();
   const [preview, setPreview] = useState<PreviewState | null>(null);
@@ -107,6 +106,8 @@ export function BulkInvoiceModal({ fee, onClose, onSuccess }: BulkInvoiceModalPr
   } = useForm<BulkInvoiceFormValues>({ defaultValues: toBulkInvoiceFormValues(fee) });
 
   const values = useWatch({ control });
+  const needsClasses = values.scopeType === "class" || values.scopeType === "gradeLevel";
+  const classesQuery = useBulkInvoiceClasses(needsClasses);
   const currentRequest = toCurrentRequest(values, fee.id);
   const isPreviewCurrent =
     preview !== null && currentRequest !== null && JSON.stringify(preview.request) === JSON.stringify(currentRequest);
@@ -114,7 +115,6 @@ export function BulkInvoiceModal({ fee, onClose, onSuccess }: BulkInvoiceModalPr
   const classes = classesQuery.data;
   const classOptions = (classes ?? []).map((item) => ({ value: item.id, label: item.name }));
   const gradeLevelOptions = toGradeLevels(classes ?? []);
-  const needsClasses = values.scopeType === "class" || values.scopeType === "gradeLevel";
   const classesError = classesQuery.isError ? toApiError(classesQuery.error).message : null;
   const retryClasses = () => void classesQuery.refetch();
 

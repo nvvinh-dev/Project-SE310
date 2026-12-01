@@ -164,9 +164,11 @@ export function useRecordPayment() {
 // mới được lập hóa đơn (FR-TUITION-10): khối không có lớp nào thì cũng không có trẻ để lập
 export type BulkInvoiceClass = Pick<ClassResponse, "id" | "name" | "gradeLevel">;
 
-export function useBulkInvoiceClasses() {
+// Chỉ tải khi Kế toán chọn phạm vi lớp hoặc khối (SCR-ACC-02)
+export function useBulkInvoiceClasses(enabled: boolean) {
   return useQuery({
     queryKey: BULK_INVOICE_CLASSES_QUERY_KEY,
+    enabled,
     queryFn: async () => {
       const res = await apiClient.get<ApiResponse<BulkInvoiceClass[]>>("/api/classes");
       return res.data.data ?? [];
