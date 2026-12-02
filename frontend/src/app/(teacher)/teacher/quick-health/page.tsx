@@ -15,13 +15,15 @@ import {
   useAttachIncidentPhotos,
   useCreateIncident,
   useCreateQuickHealthStatus,
+  useCreateQuickHealthStatusesBatch,
   useHomeroomChildren,
 } from "./_lib/quick-health-api";
 import { QuickHealthTabs, type QuickHealthTab } from "./_components/QuickHealthTabs";
 import { ChildSelector } from "./_components/ChildSelector";
 import { QuickHealthStatusForm } from "./_components/QuickHealthStatusForm";
 import { IncidentForm } from "./_components/IncidentForm";
-import type { HealthMood } from "@/types/health";
+import { ClassQuickHealthModal } from "./_components/ClassQuickHealthModal";
+import type { HealthMood, QuickHealthStatusRequest } from "@/types/health";
 
 export default function QuickHealthPage() {
   const [activeTab, setActiveTab] = useState<QuickHealthTab>("health");
@@ -49,6 +51,8 @@ export default function QuickHealthPage() {
   // Queries & Mutations
   const childrenQuery = useHomeroomChildren();
   const createQuickHealthStatusMutation = useCreateQuickHealthStatus();
+  const createBatchMutation = useCreateQuickHealthStatusesBatch();
+  const [isClassHealthOpen, setIsClassHealthOpen] = useState(false);
   const createIncidentMutation = useCreateIncident();
   const attachPhotosMutation = useAttachIncidentPhotos();
 
@@ -105,6 +109,13 @@ export default function QuickHealthPage() {
       setApiError(err);
       return false;
     }
+  };
+
+  // Ghi cho cả lớp: lỗi ném lại để hộp thoại đánh dấu đúng dòng; thành công thì đóng và báo số bản ghi
+  const handleClassHealthSubmit = async (items: QuickHealthStatusRequest[]) => {
+    const created = await createBatchMutation.mutateAsync({ items });
+    setIsClassHealthOpen(false);
+    setSuccessNotice(`Đã lưu tình trạng sức khỏe cho ${created.length} trẻ.`);
   };
 
   // Xử lý gửi Sự cố (Bước 1: Lưu sự cố -> Bước 2: Tải ảnh)
@@ -288,8 +299,22 @@ export default function QuickHealthPage() {
       ) : (
         <div className="space-y-4 sm:space-y-6">
           {/* [1] Hai thẻ chức năng */}
-          <div className="flex justify-start">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <QuickHealthTabs activeTab={activeTab} onTabChange={setActiveTab} />
+            {activeTab === "health" && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setApiError(null);
+                  setIsClassHealthOpen(true);
+                }}
+                disabled={isSubmittingHealth}
+                icon={<Icons.Clipboard />}
+                className="min-h-11"
+              >
+                Ghi cho cả lớp
+              </Button>
+            )}
           </div>
 
           {/* [2] Bộ chọn trẻ trong lớp (dùng chung cho cả 2 thẻ, khóa khi đang chờ thử lại sự cố) */}
@@ -324,6 +349,15 @@ export default function QuickHealthPage() {
             />
           )}
         </div>
+      )}
+
+      {isClassHealthOpen && (
+        <ClassQuickHealthModal
+          childrenList={childrenList}
+          isSubmitting={createBatchMutation.isPending}
+          onSubmit={handleClassHealthSubmit}
+          onClose={() => setIsClassHealthOpen(false)}
+        />
       )}
     </div>
   );

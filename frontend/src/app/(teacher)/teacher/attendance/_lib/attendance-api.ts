@@ -2,9 +2,12 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/axios";
+import { BATCH_MAX_ITEMS } from "@/lib/batch";
 import type { ApiResponse } from "@/types/auth";
 import type {
   AttendanceResponse,
+  BatchCheckInItemResponse,
+  BatchCheckInRequest,
   CheckInRequest,
   HomeroomChildResponse,
 } from "@/types/attendance";
@@ -76,6 +79,75 @@ export function useCheckInMutation() {
       // 409: trẻ đã được điểm danh ở máy khác → cần điểm danh mới nhất. 404: trẻ vừa bị chuyển
       // khỏi lớp → cần danh sách lớp mới nhất (SCR-TCH-01 Hành vi 3). Làm mới cả hai, không rẽ
       // nhánh theo mã lỗi.
+      void queryClient.invalidateQueries({ queryKey: ATTENDANCES_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: HOMEROOM_CHILDREN_QUERY_KEY });
+    },
+  });
+}
+
+export interface BatchCheckInInput {
+  items: CheckInRequest[];
+  // Gọi ngay khi có lô đã lưu trước khi lô sau gặp lỗi, để UI giữ kết quả và bỏ trẻ đã lưu khỏi hộp thoại
+  onBatchCommitted?: (committed: BatchCheckInItemResponse[]) => void;
+}
+
+function applyBatchResultsToCache(
+  queryClient: ReturnType<typeof useQueryClient>,
+  results: BatchCheckInItemResponse[]
+) {
+  const byDate = new Map<string, Map<string, AttendanceResponse>>();
+  for (const item of results) {
+    const date = item.attendance.attendanceDate;
+    let byChild = byDate.get(date);
+    if (!byChild) {
+      byChild = new Map();
+      byDate.set(date, byChild);
+    }
+    byChild.set(item.childId, item.attendance);
+  }
+  for (const [date, byChild] of byDate) {
+    queryClient.setQueryData<AttendanceResponse[]>(
+      attendancesQueryKey({ date }),
+      (old) =>
+        old ? [...old.filter((a) => !byChild.has(a.childId)), ...byChild.values()] : old
+    );
+  }
+}
+
+// Điểm danh cả lớp một lần (SCR-TCH-01, FR-ATT-01). Giáo viên phụ trách nhiều lớp có thể quá 50 trẻ:
+// chia thành nhiều lần gửi, lần sau chỉ gửi khi lần trước thành công
+export function useBatchCheckInMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ items, onBatchCommitted }: BatchCheckInInput) => {
+      const results: BatchCheckInItemResponse[] = [];
+      for (let i = 0; i < items.length; i += BATCH_MAX_ITEMS) {
+        const body: BatchCheckInRequest = { items: items.slice(i, i + BATCH_MAX_ITEMS) };
+        try {
+          const res = await apiClient.post<ApiResponse<BatchCheckInItemResponse[]>>(
+            "/api/attendances/batch",
+            body
+          );
+          results.push(...(res.data.data ?? []));
+        } catch (err) {
+          if (results.length > 0) {
+            applyBatchResultsToCache(queryClient, results);
+            onBatchCommitted?.(results);
+          }
+          throw err;
+        }
+      }
+      return results;
+    },
+    onSuccess: (results) => {
+      // Đưa ngay mọi bản ghi vào danh sách hôm nay để các dòng chuyển sang đã điểm danh trước khi tải lại
+      applyBatchResultsToCache(queryClient, results);
+      void queryClient.invalidateQueries({ queryKey: ATTENDANCES_QUERY_KEY });
+    },
+    onError: () => {
+      // 404 (có trẻ vừa rời lớp) hay 409 (trẻ vừa được điểm danh ở máy khác): làm mới cả hai, không
+      // rẽ nhánh theo mã lỗi
       void queryClient.invalidateQueries({ queryKey: ATTENDANCES_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: HOMEROOM_CHILDREN_QUERY_KEY });
     },

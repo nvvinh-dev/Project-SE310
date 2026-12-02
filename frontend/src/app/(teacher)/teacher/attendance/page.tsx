@@ -1,22 +1,29 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Button, ErrorAlert, Icons } from "@/components";
 import { toApiError } from "@/lib/axios";
 import type {
   AttendanceResponse,
   AttendanceStatus,
+  BatchCheckInItemResponse,
   HomeroomChildResponse,
 } from "@/types/attendance";
 import { ATTENDANCE_STATUS_LABELS } from "@/types/attendance";
 import {
   useAttendances,
+  useBatchCheckInMutation,
   useCheckInMutation,
   useHomeroomChildren,
 } from "./_lib/attendance-api";
 import { formatVietnamDisplayDate, getTodayVietnamDateString } from "@/lib/datetime";
 import { normalizeForSearch } from "@/lib/text";
-import { calculateAttendanceStats, readApiError } from "./_lib/attendance-helpers";
+import {
+  calculateAttendanceStats,
+  readApiError,
+  summarizeBatchCheckIn,
+} from "./_lib/attendance-helpers";
 import { AttendanceFilters } from "./_components/AttendanceFilters";
 import { AttendanceStatsCards } from "./_components/AttendanceStatsCards";
 import { AttendanceList, type SubmittingCheckIn } from "./_components/AttendanceList";
@@ -26,6 +33,7 @@ import {
   type WriteError,
 } from "./_components/AbsenceConfirmDialog";
 import { HealthNoteModal } from "./_components/HealthNoteModal";
+import { ClassCheckInModal } from "./_components/ClassCheckInModal";
 
 export default function TeacherAttendancePage() {
   const [todayStr, setTodayStr] = useState(() => getTodayVietnamDateString());
@@ -35,6 +43,7 @@ export default function TeacherAttendancePage() {
   const childrenQuery = useHomeroomChildren();
   const attendancesQuery = useAttendances({ date: todayStr });
   const checkInMutation = useCheckInMutation();
+  const batchCheckInMutation = useBatchCheckInMutation();
 
   // Component states
   const [search, setSearch] = useState("");
@@ -48,6 +57,17 @@ export default function TeacherAttendancePage() {
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
   // Lỗi không tự ẩn: chỉ mất khi bấm đóng hoặc bắt đầu lần ghi khác (ui-screens.md §4.2)
   const [writeError, setWriteError] = useState<WriteError | null>(null);
+
+  // Điểm danh cả lớp: danh sách trẻ chụp lúc mở hộp thoại (null = đang đóng)
+  const [classCheckInChildren, setClassCheckInChildren] = useState<HomeroomChildResponse[] | null>(
+    null
+  );
+  // Kết quả các lô đã lưu trong lần mở hộp thoại hiện tại (lớp > 50 trẻ mà lô sau gặp lỗi)
+  const [batchCommittedResults, setBatchCommittedResults] = useState<BatchCheckInItemResponse[]>(
+    []
+  );
+  // Có trẻ vắng không phép trong lô thì nhắc liên hệ người đón; không tự ẩn để giáo viên kịp mở
+  const [showUnexcusedNotice, setShowUnexcusedNotice] = useState(false);
 
   // Dải thành công tự ẩn sau 6 giây
   useEffect(() => {
@@ -157,6 +177,58 @@ export default function TeacherAttendancePage() {
     setWriteError(null);
   };
 
+  const handleOpenClassCheckIn = () => {
+    batchCheckInMutation.reset();
+    setBatchCommittedResults([]);
+    setWriteError(null);
+    setClassCheckInChildren(children.filter((c) => !attendanceMap.has(c.id)));
+  };
+
+  // Lưu một lần (FR-ATT-01, D39 mục 21). Thành công thì đóng hộp thoại và báo kết quả theo từng trẻ:
+  // trẻ đã được điểm danh trước đó (ví dụ ở máy khác) giữ nguyên bản cũ (AC-ATT-11)
+  const handleSubmitClassCheckIn = async (
+    items: { childId: string; status: AttendanceStatus }[]
+  ) => {
+    const priorCommitted = batchCommittedResults;
+    try {
+      const results = await batchCheckInMutation.mutateAsync({
+        items,
+        onBatchCommitted: (committed) => {
+          const committedIds = new Set(committed.map((r) => r.childId));
+          const merged = [...priorCommitted, ...committed];
+          const summary = summarizeBatchCheckIn(merged);
+
+          setBatchCommittedResults(merged);
+          setClassCheckInChildren((prev) =>
+            prev ? prev.filter((c) => !committedIds.has(c.id)) : null
+          );
+          setSuccessNotice(summary.message);
+          if (summary.hasNewUnexcused) {
+            setShowUnexcusedNotice(true);
+          }
+        },
+      });
+
+      const summary = summarizeBatchCheckIn([...priorCommitted, ...results]);
+      setSuccessNotice(summary.message);
+      if (summary.hasNewUnexcused) {
+        setShowUnexcusedNotice(true);
+      }
+      setBatchCommittedResults([]);
+      setClassCheckInChildren(null);
+    } catch {
+      // Lỗi hiện trong hộp thoại qua batchCheckInMutation.error; giữ lựa chọn các trẻ chưa lưu
+    }
+  };
+
+  const partialBatchSummary = useMemo(
+    () =>
+      batchCommittedResults.length > 0
+        ? summarizeBatchCheckIn(batchCommittedResults).message
+        : null,
+    [batchCommittedResults]
+  );
+
   const handleResetFilters = () => {
     setSearch("");
     setStatusFilter("all");
@@ -195,12 +267,23 @@ export default function TeacherAttendancePage() {
           </p>
         </div>
 
-        <div className="flex items-center justify-between sm:justify-end gap-3">
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3">
           {/* Tiến độ: số trẻ đã điểm danh trên tổng số trẻ (SCR-TCH-01 vùng [1]) */}
           {hasData && stats.total > 0 && (
             <p className="text-sm font-semibold text-on-surface">
               Đã điểm danh {recordedCount}/{stats.total}
             </p>
+          )}
+          {hasData && stats.unrecorded > 0 && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleOpenClassCheckIn}
+              icon={<Icons.Check />}
+              className="min-h-11"
+            >
+              Điểm danh cả lớp
+            </Button>
           )}
           <Button
             variant="outline"
@@ -231,6 +314,30 @@ export default function TeacherAttendancePage() {
             onClick={() => setSuccessNotice(null)}
             aria-label="Đóng thông báo"
             className="shrink-0 p-1 rounded-full text-outline hover:bg-surface-container-low hover:text-on-surface transition-colors cursor-pointer"
+          >
+            <Icons.Close />
+          </button>
+        </div>
+      )}
+
+      {/* Lô có vắng không phép: phụ huynh đã được báo, giáo viên liên hệ người đón ở SCR-TCH-07 */}
+      {showUnexcusedNotice && (
+        <div
+          role="status"
+          className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex items-start justify-between gap-3"
+        >
+          <p className="text-sm font-semibold text-amber-900">
+            Phụ huynh đã được báo. Liên hệ người đón ở mục{" "}
+            <Link href="/teacher/absences" className="underline underline-offset-2 hover:text-amber-700">
+              Vắng không phép cần liên hệ
+            </Link>
+            .
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowUnexcusedNotice(false)}
+            aria-label="Đóng thông báo"
+            className="shrink-0 p-1 rounded-full text-amber-700 hover:bg-amber-100 transition-colors cursor-pointer"
           >
             <Icons.Close />
           </button>
@@ -320,6 +427,23 @@ export default function TeacherAttendancePage() {
         onConfirm={handleConfirmAbsence}
         onClose={handleCloseAbsence}
       />
+
+      {/* Điểm danh cả lớp; đóng là gỡ hộp thoại nên lần mở sau không còn lựa chọn cũ */}
+      {classCheckInChildren && (
+        <ClassCheckInModal
+          isOpen
+          // Trẻ vừa rời lớp (404 rồi tải lại danh sách lớp) thì bỏ khỏi lô, gửi lại không còn 404
+          childrenToCheckIn={classCheckInChildren.filter((c) => children.some((x) => x.id === c.id))}
+          partialSuccessMessage={partialBatchSummary}
+          isSubmitting={batchCheckInMutation.isPending}
+          error={batchCheckInMutation.error}
+          onSubmit={(items) => void handleSubmitClassCheckIn(items)}
+          onClose={() => {
+            setBatchCommittedResults([]);
+            setClassCheckInChildren(null);
+          }}
+        />
+      )}
 
       {/* Health Note Details Modal */}
       <HealthNoteModal
