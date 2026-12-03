@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { ApiErrorAlert, Button, ConfirmDialog, Icons, Input, Modal } from "@/components";
@@ -119,6 +120,22 @@ function RecordPaymentForm({ invoice, defaultValues, onClose, onNext }: RecordPa
             </p>
           )}
         </fieldset>
+
+        {/* SCR-ACC-02 Hành vi 4: giao dịch vào tài khoản của trường có thể đã tự khớp hay đang chờ ở SCR-ACC-08 */}
+        {paymentMethod === "BankTransfer" && (
+          <p className="flex items-start gap-2 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
+            <span className="shrink-0 text-amber-600" aria-hidden="true">
+              <Icons.Info />
+            </span>
+            <span>
+              Nếu phụ huynh chuyển vào tài khoản của trường, giao dịch sẽ tự khớp hoặc nằm ở{" "}
+              <Link href="/accountant/bank-transactions" className="font-semibold underline">
+                Đối soát chuyển khoản
+              </Link>
+              ; kiểm tra ở đó trước để không ghi trùng.
+            </span>
+          </p>
+        )}
 
         {/* D21: chỉ chuyển khoản có mã giao dịch; tiền mặt gửi externalReference null */}
         {paymentMethod === "BankTransfer" && (
