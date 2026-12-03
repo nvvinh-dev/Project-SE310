@@ -119,3 +119,28 @@ export interface PaymentResponse {
   externalReference: string | null;
   paidAtUtc: string;
 }
+
+// Thông tin chuyển khoản của một hóa đơn unpaid thuộc con mình (FR-TUITION-07, D21 mục 1, D45).
+// transferContent là mã thanh toán; qrImageUrl do backend dựng tới img.vietqr.io, frontend chỉ hiển thị
+export interface PaymentInstructionResponse {
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+  amount: number;
+  transferContent: string;
+  qrImageUrl: string;
+}
+
+// Ngân hàng giả lập (D57): chỉ số tiền và nội dung; tài khoản nhận luôn là tài khoản của trường
+export interface MockBankTransferRequest {
+  amount: number;
+  content: string;
+}
+
+// Biên lai như app ngân hàng thật, không kèm kết quả đối soát vì ngân hàng không biết hóa đơn (D57)
+export interface MockBankReceipt {
+  transactionId: string;
+  amount: number;
+  content: string;
+  transactionAtUtc: string;
+}
