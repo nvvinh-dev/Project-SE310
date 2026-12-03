@@ -69,3 +69,10 @@ export interface AssignAssistantTeachersRequest {
 export interface AssignClassRequest {
   classId: string | null;
 }
+
+// Xếp tối đa 50 trẻ vào cùng một lớp, tất cả hoặc không (D39 mục 21). Chỉ xếp hoặc chuyển vào lớp, không
+// gỡ, nên classId không nhận null. Hai trường bắt buộc có mặt; id trẻ trùng nhau thì 400
+export interface BatchAssignClassRequest {
+  classId: string;
+  childIds: string[];
+}
