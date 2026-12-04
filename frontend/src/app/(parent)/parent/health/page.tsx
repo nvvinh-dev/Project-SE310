@@ -13,8 +13,6 @@ import { HealthNotesCard } from "./_components/HealthNotesCard";
 import { QuickHealthTab } from "./_components/QuickHealthTab";
 import { GrowthMeasurementTab } from "./_components/GrowthMeasurementTab";
 import { IncidentTab } from "./_components/IncidentTab";
-import { ChildAllergensCard } from "./_components/ChildAllergensCard";
-import { useChildAllergens } from "@/lib/allergens-api";
 
 type HealthTab = "quickHealth" | "growth" | "incidents";
 
@@ -46,8 +44,6 @@ export default function ParentHealthPage() {
   // 2. Tải sức khỏe và sự cố của con đang chọn (FR-HEALTH-05, FR-INCIDENT-03)
   const healthQuery = useChildHealth(activeChildId);
   const incidentsQuery = useChildIncidents(activeChildId);
-  // Dị nguyên Y tế đã ghi của con (FR-HEALTH-08)
-  const allergensQuery = useChildAllergens(activeChildId || null);
 
   const healthData = healthQuery.data;
   const incidentItems = useMemo(
@@ -70,7 +66,6 @@ export default function ParentHealthPage() {
     if (activeChildId) {
       void healthQuery.refetch();
       void incidentsQuery.refetch();
-      void allergensQuery.refetch();
     }
   };
 
@@ -80,7 +75,7 @@ export default function ParentHealthPage() {
   const handledErrorChildIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const hasError = healthQuery.isError || incidentsQuery.isError || allergensQuery.isError;
+    const hasError = healthQuery.isError || incidentsQuery.isError;
 
     if (hasError && activeChildId && handledErrorChildIdRef.current !== activeChildId) {
       handledErrorChildIdRef.current = activeChildId;
@@ -88,8 +83,6 @@ export default function ParentHealthPage() {
         ? toApiError(healthQuery.error)
         : incidentsQuery.error
         ? toApiError(incidentsQuery.error)
-        : allergensQuery.error
-        ? toApiError(allergensQuery.error)
         : null;
       const msg = err?.message ?? null;
       void childrenQuery.refetch().then((res) => {
@@ -100,16 +93,7 @@ export default function ParentHealthPage() {
         }
       });
     }
-  }, [
-    healthQuery.isError,
-    healthQuery.error,
-    incidentsQuery.isError,
-    incidentsQuery.error,
-    allergensQuery.isError,
-    allergensQuery.error,
-    activeChildId,
-    childrenQuery,
-  ]);
+  }, [healthQuery.isError, healthQuery.error, incidentsQuery.isError, incidentsQuery.error, activeChildId, childrenQuery]);
 
   const isChildrenInitialLoading =
     childrenQuery.isPending && childrenQuery.data === undefined;
@@ -237,26 +221,6 @@ export default function ParentHealthPage() {
       ) : (
         <HealthNotesCard healthNotes={healthData?.healthNotes} />
       )}
-
-      {/* Dị nguyên của con, dưới lưu ý sức khỏe (SCR-PAR-03, FR-HEALTH-08). Đã có dữ liệu mà tải lại lỗi thì
-          giữ danh sách cũ và báo phía trên */}
-      {allergensQuery.data !== undefined && allergensQuery.isError && (
-        <ErrorAlert
-          title="Không thể làm mới dị nguyên của con"
-          message={toApiError(allergensQuery.error).message}
-          onRetry={handleRefresh}
-        />
-      )}
-      <ChildAllergensCard
-        allergens={allergensQuery.data}
-        isLoading={allergensQuery.isPending}
-        errorMessage={
-          allergensQuery.isError && allergensQuery.data === undefined
-            ? toApiError(allergensQuery.error).message
-            : null
-        }
-        onRetry={handleRefresh}
-      />
 
       {/* Vùng [3]: Tách biệt thanh Tab độc lập để sự cố không bị che khuất khi API sức khỏe lỗi */}
       <div className="space-y-4">

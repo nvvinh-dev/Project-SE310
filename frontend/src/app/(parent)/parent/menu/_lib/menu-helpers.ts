@@ -10,10 +10,6 @@ export interface DailyMenuDisplayItem {
   dayLabel: string;
   description: string | null;
   hasMenu: boolean;
-  // Mã dị nguyên của món trong ngày; rỗng là không có (FR-MENU-03)
-  allergenCodes: string[];
-  // Dị nguyên của ngày trùng với dị nguyên của con; rỗng khi không trùng hoặc không xem kèm con
-  matchedAllergenCodes: string[];
 }
 
 /**
@@ -36,8 +32,6 @@ export const buildWeeklySchedule = (
       dayLabel: MENU_DAY_LABELS[dayOfWeek],
       description,
       hasMenu: Boolean(description && description.length > 0),
-      allergenCodes: entry?.allergenCodes ?? [],
-      matchedAllergenCodes: entry?.matchedAllergenCodes ?? [],
     });
   }
 
