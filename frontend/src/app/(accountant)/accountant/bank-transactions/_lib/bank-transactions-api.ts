@@ -37,11 +37,12 @@ export function useBankTransactions(status: BankTransactionStatus | null) {
   });
 }
 
-// Gán hay đánh dấu đều làm mới danh sách giao dịch, hóa đơn và báo cáo doanh thu, kể cả khi lỗi: 404 hay 409 (giao
-// dịch vừa được xử lý, hóa đơn vừa được thanh toán hay vừa bị sửa số tiền) nghĩa là danh sách đang hiện đã cũ
-// (SCR-ACC-08, Hành vi 2, 3; frontend-conventions.md §3.2)
+// Gán hay đánh dấu đều làm mới danh sách giao dịch, kể cả khi lỗi: 404 hay 409 (giao dịch vừa được xử lý ở nơi khác)
+// nghĩa là danh sách đang hiện đã cũ (SCR-ACC-08, Hành vi 2, 3; frontend-conventions.md §3.2). Chỉ gán mới đổi hóa
+// đơn, nên chỉ gán làm mới thêm hóa đơn và báo cáo doanh thu
 function useBankTransactionMutation<TVariables>(
-  mutationFn: (variables: TVariables) => Promise<BankTransactionResponse>
+  mutationFn: (variables: TVariables) => Promise<BankTransactionResponse>,
+  { changesInvoices }: { changesInvoices: boolean }
 ) {
   const queryClient = useQueryClient();
 
@@ -49,6 +50,7 @@ function useBankTransactionMutation<TVariables>(
     mutationFn,
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: BANK_TRANSACTIONS_QUERY_KEY });
+      if (!changesInvoices) return;
       void queryClient.invalidateQueries({ queryKey: INVOICES_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: REVENUE_REPORTS_QUERY_KEY });
     },
@@ -58,13 +60,15 @@ function useBankTransactionMutation<TVariables>(
 // Gán vào một hóa đơn chưa thanh toán cùng số tiền: hóa đơn chuyển "Đã thanh toán", không hoàn tác (BR-TUITION-16)
 export function useMatchBankTransaction() {
   return useBankTransactionMutation(async ({ id, body }: { id: string; body: MatchBankTransactionRequest }) =>
-    unwrap(await apiClient.post<ApiResponse<BankTransactionResponse>>(`/api/bank-transactions/${id}/match`, body))
+    unwrap(await apiClient.post<ApiResponse<BankTransactionResponse>>(`/api/bank-transactions/${id}/match`, body)),
+    { changesInvoices: true }
   );
 }
 
 // Đánh dấu đã xử lý ngoài hệ thống: không đổi hóa đơn nào; giao dịch không gán được nữa
 export function useDismissBankTransaction() {
   return useBankTransactionMutation(async ({ id, body }: { id: string; body: DismissBankTransactionRequest }) =>
-    unwrap(await apiClient.post<ApiResponse<BankTransactionResponse>>(`/api/bank-transactions/${id}/dismiss`, body))
+    unwrap(await apiClient.post<ApiResponse<BankTransactionResponse>>(`/api/bank-transactions/${id}/dismiss`, body)),
+    { changesInvoices: false }
   );
 }

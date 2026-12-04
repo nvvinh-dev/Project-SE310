@@ -1,11 +1,11 @@
 import { BANK_TRANSACTION_STATUS_LABELS, type BankTransactionStatus } from "@/types/bank-transaction";
 
 // Tông theo design-system.md §3.2, cùng khuôn InvoiceStatusBadge: "Đã khớp" tích cực, "Chưa khớp" cảnh báo (cần Kế
-// toán xử lý), "Đã xử lý ngoài" trung tính
+// toán xử lý), "Đã xử lý ngoài" trung tính (đã xong, không còn việc gì)
 const STATUS_TONES: Record<BankTransactionStatus, { badge: string; dot: string }> = {
   Matched: { badge: "bg-primary-fixed/40 text-primary", dot: "bg-primary" },
   Unmatched: { badge: "bg-amber-100 text-amber-800", dot: "bg-amber-600" },
-  Dismissed: { badge: "bg-slate-100 text-slate-700", dot: "bg-slate-500" },
+  Dismissed: { badge: "bg-slate-100 text-outline", dot: "bg-outline" },
 };
 
 export function BankTransactionStatusBadge({ status }: { status: BankTransactionStatus }) {

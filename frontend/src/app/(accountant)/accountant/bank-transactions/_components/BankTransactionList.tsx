@@ -16,8 +16,7 @@ import {
   TableLoading,
   TableRow,
 } from "@/components";
-// Hàm chung đổi thời điểm Utc sang dd/MM/yyyy HH:mm giờ Việt Nam (ui-screens.md §4.4), không riêng cho số đo
-import { formatMeasurementDateTime } from "@/lib/datetime";
+import { formatVietnamDateTime } from "@/lib/datetime";
 import { formatMoney } from "@/lib/format";
 import { UNMATCHED_REASON_LABELS, type BankTransactionResponse } from "@/types/bank-transaction";
 import { BankTransactionStatusBadge } from "./BankTransactionStatusBadge";
@@ -143,7 +142,7 @@ export function BankTransactionList({
               pageItems.map((transaction) => (
                 <TableRow key={transaction.id}>
                   <TableCell className="text-on-surface-variant whitespace-nowrap">
-                    {formatMeasurementDateTime(transaction.transactionAtUtc)}
+                    {formatVietnamDateTime(transaction.transactionAtUtc)}
                   </TableCell>
                   <TableCell className="max-w-40 font-mono text-xs break-all">{transaction.transactionId}</TableCell>
                   <TableCell className="font-semibold whitespace-nowrap">{formatMoney(transaction.amount)}</TableCell>
@@ -185,7 +184,7 @@ export function BankTransactionList({
                   <div className="min-w-0 space-y-0.5">
                     <p className="text-lg font-bold text-on-surface">{formatMoney(transaction.amount)}</p>
                     <p className="text-xs text-on-surface-variant">
-                      {formatMeasurementDateTime(transaction.transactionAtUtc)}
+                      {formatVietnamDateTime(transaction.transactionAtUtc)}
                     </p>
                   </div>
                   <BankTransactionStatusBadge status={transaction.status} />

@@ -1,4 +1,4 @@
-import { formatMeasurementDateTime } from "@/lib/datetime";
+import { formatVietnamDateTime } from "@/lib/datetime";
 import { formatMoney } from "@/lib/format";
 import type { BankTransactionResponse } from "@/types/bank-transaction";
 
@@ -11,7 +11,7 @@ export function TransactionSummary({ transaction }: { transaction: BankTransacti
         “{transaction.content || "(nội dung trống)"}”
       </p>
       <p className="text-xs text-on-surface-variant">
-        {formatMeasurementDateTime(transaction.transactionAtUtc)} ·{" "}
+        {formatVietnamDateTime(transaction.transactionAtUtc)} ·{" "}
         <span className="font-mono break-all">{transaction.transactionId}</span>
       </p>
     </div>
