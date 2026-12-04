@@ -21,6 +21,8 @@ interface PaymentInstructionDialogProps {
   // còn trong phạm vi (404) thì sau khi tải lại không còn hóa đơn chưa thanh toán này, trang tự đóng hộp thoại
   // và giữ message; lỗi khác thì hộp thoại ở lại với nút "Thử lại" (ui-screens.md §4.2, không rẽ nhánh theo mã)
   onLoadError: (message: string) => void;
+  // Tải thông tin thành công (kể cả sau "Thử lại"): trang xóa message lỗi cũ để không hiện lại khi hộp thoại đóng
+  onLoadSuccess: () => void;
 }
 
 // SCR-PAR-06 hộp thoại "Chuyển khoản học phí" (FR-TUITION-07, UC-TUITION-06, AC-TUITION-18, AC-TUITION-19)
@@ -30,6 +32,7 @@ export function PaymentInstructionDialog({
   onClose,
   onCheckStatus,
   onLoadError,
+  onLoadSuccess,
 }: PaymentInstructionDialogProps) {
   const instructionQuery = usePaymentInstruction(childId, invoice.id);
   const instruction = instructionQuery.data;
@@ -45,6 +48,11 @@ export function PaymentInstructionDialog({
     }
   }, [isError, error, errorUpdatedAt, onLoadError]);
 
+  const { isSuccess, dataUpdatedAt } = instructionQuery;
+  useEffect(() => {
+    if (isSuccess) onLoadSuccess();
+  }, [isSuccess, dataUpdatedAt, onLoadSuccess]);
+
   return (
     <Modal
       isOpen
@@ -57,10 +65,21 @@ export function PaymentInstructionDialog({
         {/* Vùng 3: nhãn giả lập, luôn hiện (D57) */}
         <MockEnvironmentNotice message="Môi trường giả lập — không có giao dịch tiền thật. Không quét mã bằng app ngân hàng thật." />
 
-        {/* Vùng 4: thông tin chuyển khoản, có trạng thái đang tải và lỗi riêng (SCR-PAR-06 Trạng thái) */}
+        {/* Đã có thông tin mà lần tải lại lỗi (ví dụ quay lại tab): giữ thông tin, chỉ cảnh báo phía trên
+            (ui-screens.md §4.2, frontend-conventions.md §3.3) */}
+        {instruction && instructionQuery.isError && (
+          <ErrorAlert
+            title="Không thể làm mới thông tin chuyển khoản"
+            message={toApiError(instructionQuery.error).message}
+            onRetry={() => void instructionQuery.refetch()}
+          />
+        )}
+
+        {/* Vùng 4: thông tin chuyển khoản, có trạng thái đang tải và lỗi riêng (SCR-PAR-06 Trạng thái). Lỗi thay
+            cả vùng chỉ khi chưa có dữ liệu */}
         {instructionQuery.isPending ? (
           <LoadingSpinner label="Đang tải thông tin chuyển khoản..." />
-        ) : instructionQuery.isError || !instruction ? (
+        ) : !instruction ? (
           <ErrorAlert
             title="Không thể tải thông tin chuyển khoản"
             message={toApiError(instructionQuery.error).message}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState, ErrorAlert, Icons, LoadingSpinner, NoticeBanner } from "@/components";
 import { toApiError } from "@/lib/axios";
 import { useMyChildren, useChildInvoices } from "./_lib/parent-tuition-api";
@@ -87,9 +87,6 @@ export default function ParentTuitionPage() {
     }
   }, [invoicesQuery.isSuccess, invoicesQuery.isError, invoicesQuery.error, activeChildId, childrenQuery]);
 
-  // Xử lý lỗi theo ui-screens.md §4.2 & frontend-conventions.md §3.3:
-  // - Chỉ hiện lỗi thay cả màn hình khi chưa có dữ liệu (data === undefined).
-  // - Đã có dữ liệu mà lần tải lại bị lỗi thì giữ dữ liệu cũ và báo phía trên.
   // 3. Hộp thoại thông tin chuyển khoản (FR-TUITION-07, SCR-PAR-06 vùng 3–7)
   const [paymentTarget, setPaymentTarget] = useState<PaymentTarget | null>(null);
   const [paymentErrorMessage, setPaymentErrorMessage] = useState<string | null>(null);
@@ -126,6 +123,15 @@ export default function ParentTuitionPage() {
     void handleRefresh();
   };
 
+  // Tải lại thành công thì bỏ message lỗi cũ: hộp thoại đóng sau đó (ví dụ hóa đơn vừa được thanh toán ở Ngân
+  // hàng giả lập) không được hiện lại lỗi đã qua
+  const handlePaymentLoadSuccess = useCallback(() => {
+    setPaymentErrorMessage(null);
+  }, []);
+
+  // Xử lý lỗi theo ui-screens.md §4.2 & frontend-conventions.md §3.3:
+  // - Chỉ hiện lỗi thay cả màn hình khi chưa có dữ liệu (data === undefined).
+  // - Đã có dữ liệu mà lần tải lại bị lỗi thì giữ dữ liệu cũ và báo phía trên.
   const isChildrenInitialLoading = childrenQuery.isPending && childrenQuery.data === undefined;
   const isChildrenInitialError = childrenQuery.isError && childrenQuery.data === undefined;
   const childrenErrorMessage = childrenQuery.error
@@ -224,6 +230,7 @@ export default function ParentTuitionPage() {
           onClose={handleClosePayment}
           onCheckStatus={handleCheckPaymentStatus}
           onLoadError={handlePaymentLoadError}
+          onLoadSuccess={handlePaymentLoadSuccess}
         />
       )}
     </div>
