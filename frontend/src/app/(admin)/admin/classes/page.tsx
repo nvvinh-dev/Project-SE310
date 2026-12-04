@@ -59,7 +59,7 @@ type DialogState =
   | { type: "assistantTeachers"; cls: ClassResponse }
   | { type: "assignClass"; placement: ClassPlacementResponse }
   | { type: "removeFromClass"; placement: ClassPlacementResponse }
-  | { type: "batchAssign"; placements: ClassPlacementResponse[] }
+  | { type: "batchAssign"; childIds: string[] }
   | null;
 
 export default function ClassesPage() {
@@ -389,7 +389,7 @@ export default function ClassesPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   size="sm"
-                  onClick={() => setDialog({ type: "batchAssign", placements: selectedPlacements })}
+                  onClick={() => setDialog({ type: "batchAssign", childIds: Array.from(selectedIdSet) })}
                   className="min-h-11 sm:min-h-0"
                 >
                   Xếp vào lớp
@@ -469,7 +469,7 @@ export default function ClassesPage() {
 
       {dialog?.type === "batchAssign" && (
         <BatchAssignClassModal
-          placements={dialog.placements}
+          childIds={dialog.childIds}
           onClose={closeDialog}
           onSuccess={(updated, cls) => {
             clearSelection();

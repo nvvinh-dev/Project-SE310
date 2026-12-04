@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useEffect, useMemo, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import {
   ApiErrorAlert,
   Button,
@@ -14,7 +14,7 @@ import {
 } from "@/components";
 import { toApiError } from "@/lib/axios";
 import type { ClassPlacementResponse, ClassResponse } from "@/types/class";
-import { useAssignClassBatch, useClasses } from "../_lib/classes-api";
+import { useAssignClassBatch, useClassPlacements, useClasses } from "../_lib/classes-api";
 import { classIdRules, formatAgeRange, formatCapacity, groupByGradeLevel, isFull } from "../_lib/class-rules";
 import { PlacementClassBadge } from "./ClassBadges";
 
@@ -23,8 +23,8 @@ interface BatchAssignClassFormValues {
 }
 
 interface BatchAssignClassModalProps {
-  // Trẻ đã chọn theo thứ tự trong danh sách; trang chỉ mở hộp thoại khi có từ 1 đến 50 trẻ
-  placements: ClassPlacementResponse[];
+  // Id trẻ đã chọn; trang chỉ mở hộp thoại khi có từ 1 đến 50 trẻ
+  childIds: string[];
   onClose: () => void;
   onSuccess: (placements: ClassPlacementResponse[], cls: ClassResponse) => void;
 }
@@ -33,26 +33,44 @@ interface BatchAssignClassModalProps {
 // /api/class-placements/batch. Tất cả hoặc không: 400 (có trẻ sai tuổi) hay 409 (lớp không đủ chỗ cho cả lô,
 // vừa lưu trữ, có trẻ đã ở lớp này) thì không trẻ nào được xếp; quay lại bước chọn lớp, hiện nguyên message
 // của backend, trang vẫn giữ lựa chọn để Admin bỏ bớt trẻ hay chọn lớp khác (AC-CLASS-13)
-export function BatchAssignClassModal({ placements, onClose, onSuccess }: BatchAssignClassModalProps) {
+export function BatchAssignClassModal({ childIds, onClose, onSuccess }: BatchAssignClassModalProps) {
   const classesQuery = useClasses();
+  const placementsQuery = useClassPlacements();
   const assignBatch = useAssignClassBatch();
   const isPending = assignBatch.isPending;
   const [confirmClass, setConfirmClass] = useState<ClassResponse | null>(null);
 
   const {
     register,
+    control,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<BatchAssignClassFormValues>({
     defaultValues: { classId: "" },
     mode: "onTouched",
   });
+  const classId = useWatch({ control, name: "classId" });
+
+  // Sau 400/409 danh sách trẻ được tải lại: đọc trẻ đã chọn từ bản mới nhất để danh sách trẻ, lớp hiện tại
+  // và số trẻ chuyển lớp khớp với message vừa nhận. Trẻ không còn trong danh sách thì không gửi đi nữa
+  const placements = useMemo(() => {
+    const selected = new Set(childIds);
+    return (placementsQuery.data ?? []).filter((placement) => selected.has(placement.childId));
+  }, [placementsQuery.data, childIds]);
 
   // Lớp đã đủ sĩ số tối đa chỉ ghi "(đã đủ)", không khóa, như hộp thoại xếp từng trẻ: số trẻ trên màn hình
   // có thể đã cũ, backend là nơi quyết định và trả 409
   const classes = classesQuery.data ?? [];
   const classGroups = groupByGradeLevel(classes);
   const hasClasses = classGroups.length > 0;
+
+  // Lớp đang chọn vừa bị lưu trữ (409) thì rời danh sách lớp khi tải lại: đưa ô chọn về "Chọn lớp" thay vì
+  // để trống
+  const isClassGone = classId !== "" && classesQuery.data !== undefined && !classes.some((cls) => cls.id === classId);
+  useEffect(() => {
+    if (isClassGone) setValue("classId", "");
+  }, [isClassGone, setValue]);
 
   const classOptionLabel = (cls: ClassResponse) =>
     `${cls.name} · ${cls.childCount} trẻ · ${formatCapacity(cls)}${isFull(cls) ? " (đã đủ)" : ""}`;
@@ -127,8 +145,18 @@ export function BatchAssignClassModal({ placements, onClose, onSuccess }: BatchA
       closeOnEscape={!isPending}
       showCloseButton={!isPending}
     >
-      {classesQuery.isPending ? (
+      {classesQuery.isPending || placementsQuery.isPending ? (
         <LoadingSpinner label="Đang tải danh sách lớp..." />
+      ) : placements.length === 0 ? (
+        <div className="space-y-4">
+          <EmptyState
+            title="Không còn trẻ nào để xếp"
+            message="Các trẻ đã chọn không còn trong danh sách xếp lớp. Hãy đóng hộp thoại và chọn lại."
+          />
+          <Button variant="outline" onClick={onClose} className="w-full">
+            Đóng
+          </Button>
+        </div>
       ) : !classesQuery.data ? (
         <ErrorAlert
           title="Không tải được danh sách lớp"
