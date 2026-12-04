@@ -34,6 +34,8 @@ import {
 } from "./_components/AbsenceConfirmDialog";
 import { HealthNoteModal } from "./_components/HealthNoteModal";
 import { ClassCheckInModal } from "./_components/ClassCheckInModal";
+import { getAllergenNames, useAllergens } from "@/lib/allergens-api";
+import { useHomeroomAllergyWarnings } from "../class-health-notes/_lib/allergy-warnings-api";
 
 export default function TeacherAttendancePage() {
   const [todayStr, setTodayStr] = useState(() => getTodayVietnamDateString());
@@ -44,6 +46,8 @@ export default function TeacherAttendancePage() {
   const attendancesQuery = useAttendances({ date: todayStr });
   const checkInMutation = useCheckInMutation();
   const batchCheckInMutation = useBatchCheckInMutation();
+  const allergyWarningsQuery = useHomeroomAllergyWarnings();
+  const allergensQuery = useAllergens();
 
   // Component states
   const [search, setSearch] = useState("");
@@ -87,6 +91,20 @@ export default function TeacherAttendancePage() {
     }
     return map;
   }, [attendances]);
+
+  // Trẻ có cảnh báo dị ứng hôm nay chưa xác nhận → tên dị nguyên trùng (SCR-TCH-01, FR-HEALTH-09)
+  const unacknowledgedAllergies = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const warning of allergyWarningsQuery.data ?? []) {
+      if (!warning.isAcknowledged) {
+        map.set(
+          warning.childId,
+          getAllergenNames(warning.matchedAllergenCodes, allergensQuery.data)
+        );
+      }
+    }
+    return map;
+  }, [allergyWarningsQuery.data, allergensQuery.data]);
 
   // Compute statistics
   const stats = useMemo(() => {
@@ -240,6 +258,7 @@ export default function TeacherAttendancePage() {
     setTodayStr(getTodayVietnamDateString());
     childrenQuery.refetch();
     attendancesQuery.refetch();
+    allergyWarningsQuery.refetch();
   };
 
   // Lỗi khi chưa có dữ liệu thì thay cả danh sách; lỗi lúc tải lại thì giữ danh sách cũ và báo ở
@@ -387,6 +406,15 @@ export default function TeacherAttendancePage() {
         />
       )}
 
+      {/* Cảnh báo dị ứng chưa tải được: báo riêng, không chặn điểm danh */}
+      {allergyWarningsQuery.isError && hasData && children.length > 0 && (
+        <ErrorAlert
+          title="Không tải được cảnh báo dị ứng hôm nay"
+          message={toApiError(allergyWarningsQuery.error).message}
+          onRetry={() => void allergyWarningsQuery.refetch()}
+        />
+      )}
+
       {hasData && children.length > 0 && (
         <>
           {/* Statistics Cards */}
@@ -412,6 +440,7 @@ export default function TeacherAttendancePage() {
         submitting={submitting}
         onCheckIn={handleCheckInClick}
         onOpenHealthNote={(ch) => setSelectedChildHealthNote(ch)}
+        unacknowledgedAllergies={unacknowledgedAllergies}
         isLoading={!hasData && !loadError}
         errorMessage={hasData ? null : loadErrorMessage}
         onRetry={handleRefreshAll}

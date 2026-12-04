@@ -4,8 +4,15 @@ import React from "react";
 import { EmptyState, ErrorAlert, Icons, LoadingSpinner } from "@/components";
 import type { HomeroomChildResponse } from "@/types/attendance";
 
+// Dị nguyên Y tế đã ghi của một trẻ (FR-HEALTH-08); names = null khi chưa tải xong
+export interface ChildAllergenInfo {
+  names: string[] | null;
+  isError: boolean;
+}
+
 interface ClassHealthNotesListProps {
   childrenList: HomeroomChildResponse[];
+  allergensByChild: Map<string, ChildAllergenInfo>;
   isLoading: boolean;
   errorMessage: string | null;
   onRetry: () => void;
@@ -14,6 +21,7 @@ interface ClassHealthNotesListProps {
 // Vùng [1] SCR-TCH-05: chỉ xem, không sửa; giữ đúng thứ tự API trả về
 export function ClassHealthNotesList({
   childrenList,
+  allergensByChild,
   isLoading,
   errorMessage,
   onRetry,
@@ -45,8 +53,11 @@ export function ClassHealthNotesList({
     <ul className="space-y-2.5">
       {childrenList.map((child) => {
         const notes = child.healthNotes?.trim();
+        const allergenInfo = allergensByChild.get(child.id);
+        const allergenNames = allergenInfo?.names ?? [];
+        const allergenError = allergenInfo?.isError ?? false;
 
-        if (!notes) {
+        if (!notes && allergenNames.length === 0) {
           return (
             <li
               key={child.id}
@@ -56,6 +67,7 @@ export function ClassHealthNotesList({
                 {child.fullName}
               </span>
               <span className="text-xs sm:text-sm text-outline">— Không có lưu ý</span>
+              {allergenError && <AllergenLoadError />}
             </li>
           );
         }
@@ -81,13 +93,28 @@ export function ClassHealthNotesList({
                 </span>
               </div>
               {/* Văn bản thuần, giữ xuống dòng (ui-screens.md §4.4) */}
-              <p className="text-sm text-on-surface whitespace-pre-wrap wrap-anywhere leading-relaxed">
-                {notes}
-              </p>
+              {notes && (
+                <p className="text-sm text-on-surface whitespace-pre-wrap wrap-anywhere leading-relaxed">
+                  {notes}
+                </p>
+              )}
+              {/* Dòng dị nguyên cạnh lưu ý văn bản (SCR-TCH-05, FR-HEALTH-08) */}
+              {allergenNames.length > 0 && (
+                <p className="text-sm text-on-surface wrap-anywhere">
+                  <span className="font-semibold">Dị nguyên:</span> {allergenNames.join(", ")}
+                </p>
+              )}
+              {allergenError && <AllergenLoadError />}
             </div>
           </li>
         );
       })}
     </ul>
+  );
+}
+
+function AllergenLoadError() {
+  return (
+    <span className="text-xs font-medium text-error">Không tải được dị nguyên của trẻ.</span>
   );
 }
