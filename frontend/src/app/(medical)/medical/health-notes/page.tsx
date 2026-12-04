@@ -6,6 +6,7 @@ import type { SchoolChildResponse } from "@/types/health";
 import { ChildSelector } from "../health/_components/ChildSelector";
 import { useSchoolChildren } from "../health/_lib/health-api";
 import { HealthNotesForm } from "./_components/HealthNotesForm";
+import { ChildAllergensForm } from "./_components/ChildAllergensForm";
 
 // SCR-MED-03 — Lưu ý sức khỏe (ui-screens.md §8)
 // Vai trò: Y tế (Medical) · Route: /medical/health-notes (không có query parameter)
@@ -49,6 +50,11 @@ export default function MedicalHealthNotesPage() {
   const handleError = (err: unknown) => {
     setSuccessNotice(null);
     setSubmitError(err);
+  };
+
+  const handleAllergensSuccess = (child: SchoolChildResponse) => {
+    setSubmitError(null);
+    setSuccessNotice(`Đã cập nhật dị nguyên cho trẻ ${child.fullName}.`);
   };
 
   const handleStartSubmit = () => {
@@ -111,6 +117,15 @@ export default function MedicalHealthNotesPage() {
       <HealthNotesForm
         selectedChild={currentChild}
         onSuccess={handleSuccess}
+        onError={handleError}
+        onStartSubmit={handleStartSubmit}
+        onSettled={() => setIsSubmitting(false)}
+      />
+
+      {/* Dị nguyên của trẻ, cạnh ô lưu ý (SCR-MED-03, FR-HEALTH-08) */}
+      <ChildAllergensForm
+        selectedChild={currentChild}
+        onSuccess={handleAllergensSuccess}
         onError={handleError}
         onStartSubmit={handleStartSubmit}
         onSettled={() => setIsSubmitting(false)}
