@@ -24,7 +24,7 @@ import type { InvoiceResponse } from "@/types/tuition";
 
 // Cỡ trang mặc định của frontend-conventions.md §3.4; SCR-ACC-02 không ghi cỡ riêng
 export const INVOICE_PAGE_SIZE = 20;
-const TABLE_COLUMNS = 7;
+const TABLE_COLUMNS = 6;
 
 interface InvoiceListProps {
   // undefined là chưa tải được lần nào
@@ -99,7 +99,6 @@ export function InvoiceList({
               <TableHead>Trẻ</TableHead>
               <TableHead>Mô tả</TableHead>
               <TableHead>Số tiền</TableHead>
-              <TableHead>Mã thanh toán</TableHead>
               <TableHead>Trạng thái</TableHead>
               <TableHead>Thao tác</TableHead>
             </tr>
@@ -122,7 +121,6 @@ export function InvoiceList({
                   <TableCell className="font-semibold whitespace-nowrap">
                     {formatMoney(invoice.amount)}
                   </TableCell>
-                  <TableCell className="font-mono text-xs whitespace-nowrap">{invoice.paymentCode}</TableCell>
                   <TableCell>
                     <InvoiceStatusBadge status={invoice.status} />
                   </TableCell>
@@ -161,12 +159,7 @@ export function InvoiceList({
                   <InvoiceStatusBadge status={invoice.status} />
                 </div>
                 <p className="text-sm text-on-surface whitespace-pre-wrap wrap-anywhere">{invoice.description}</p>
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                  <p className="text-lg font-bold text-on-surface">{formatMoney(invoice.amount)}</p>
-                  <p className="text-xs text-on-surface-variant">
-                    Mã thanh toán <span className="font-mono text-on-surface">{invoice.paymentCode}</span>
-                  </p>
-                </div>
+                <p className="text-lg font-bold text-on-surface">{formatMoney(invoice.amount)}</p>
                 {invoice.status === "unpaid" && (
                   <InvoiceActions invoice={invoice} onEdit={onEdit} onRecordPayment={onRecordPayment} />
                 )}

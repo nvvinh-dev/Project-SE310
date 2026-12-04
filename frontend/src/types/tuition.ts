@@ -29,8 +29,7 @@ export interface TuitionFeeRequest {
   amount: number;
 }
 
-// Hóa đơn phía Kế toán kèm họ tên trẻ. issuedAtUtc là thời điểm lập, theo UTC. paymentCode là mã thanh toán do server
-// sinh lúc lập, không đổi khi sửa (D21 mục 1); phụ huynh ghi mã này vào nội dung chuyển khoản
+// Hóa đơn phía Kế toán kèm họ tên trẻ. issuedAtUtc là thời điểm lập, theo UTC
 export interface InvoiceResponse {
   id: string;
   childId: string;
@@ -39,7 +38,6 @@ export interface InvoiceResponse {
   description: string;
   status: InvoiceStatus;
   issuedAtUtc: string;
-  paymentCode: string;
 }
 
 // Hóa đơn phía Phụ huynh: FR-TUITION-05, UC-TUITION-04, D45
