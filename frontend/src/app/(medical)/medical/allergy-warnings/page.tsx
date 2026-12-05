@@ -29,6 +29,12 @@ export default function MedicalAllergyWarningsPage() {
   const errorMessage = warningsQuery.error ? toApiError(warningsQuery.error).message : null;
   const handleRetry = () => void warningsQuery.refetch();
 
+  // Danh mục dị nguyên để đổi mã sang tên tiếng Việt. Đang tải thì chờ rồi mới hiện danh sách; lỗi thì có dải lỗi
+  // kèm "Thử lại", danh sách vẫn hiện mã để không mất thông tin dị ứng (ui-screens.md §4.2)
+  const allergensErrorMessage = allergensQuery.error
+    ? toApiError(allergensQuery.error).message
+    : null;
+
   return (
     <div className="py-8 space-y-6">
       <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
@@ -82,8 +88,16 @@ export default function MedicalAllergyWarningsPage() {
         />
       )}
 
+      {allergensErrorMessage && (
+        <ErrorAlert
+          title="Không tải được danh mục dị nguyên"
+          message={allergensErrorMessage}
+          onRetry={() => void allergensQuery.refetch()}
+        />
+      )}
+
       {/* Vùng [2]: cảnh báo theo ngày */}
-      {warningsQuery.isPending ? (
+      {warningsQuery.isPending || allergensQuery.isPending ? (
         <LoadingSpinner label="Đang tải cảnh báo dị ứng..." />
       ) : days === undefined ? (
         <ErrorAlert
