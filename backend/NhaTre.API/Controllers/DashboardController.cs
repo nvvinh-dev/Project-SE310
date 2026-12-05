@@ -22,7 +22,7 @@ public class DashboardController : ControllerBase
         _dashboardService = dashboardService;
     }
 
-    // FR-DASH-02: tổng số trẻ và số trẻ tách theo 3 lớp (AC-DASH-02)
+    // FR-DASH-02: tổng số trẻ và số trẻ tách theo 3 khối (AC-DASH-02)
     [HttpGet("child-statistics")]
     public async Task<ActionResult<ApiResponse<ChildStatisticsResponse>>> GetChildStatistics()
     {
@@ -30,7 +30,7 @@ public class DashboardController : ControllerBase
         return Ok(ApiResponse<ChildStatisticsResponse>.Ok(result));
     }
 
-    // FR-DASH-03: tỷ lệ có mặt của tháng hiện tại, toàn trường và tách theo 3 lớp (AC-DASH-03)
+    // FR-DASH-03: tỷ lệ có mặt của tháng hiện tại, toàn trường và tách theo 3 khối (AC-DASH-03)
     [HttpGet("attendance-statistics")]
     public async Task<ActionResult<ApiResponse<AttendanceStatisticsResponse>>> GetAttendanceStatistics()
     {
