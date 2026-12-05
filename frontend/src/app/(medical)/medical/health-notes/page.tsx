@@ -6,6 +6,7 @@ import type { SchoolChildResponse } from "@/types/health";
 import { ChildSelector } from "../health/_components/ChildSelector";
 import { useSchoolChildren } from "../health/_lib/health-api";
 import { HealthNotesForm } from "./_components/HealthNotesForm";
+import { ChildAllergensForm } from "./_components/ChildAllergensForm";
 
 // SCR-MED-03 — Lưu ý sức khỏe (ui-screens.md §8)
 // Vai trò: Y tế (Medical) · Route: /medical/health-notes (không có query parameter)
@@ -14,7 +15,10 @@ export default function MedicalHealthNotesPage() {
   const [selectedChild, setSelectedChild] = useState<SchoolChildResponse | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<unknown>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  // Đếm số form đang gửi: form lưu ý và form dị nguyên dùng chung, form nào xong trước không mở khóa ô chọn trẻ
+  // khi form kia còn đang gửi
+  const [submittingCount, setSubmittingCount] = useState(0);
+  const isSubmitting = submittingCount > 0;
   const { data: schoolChildren } = useSchoolChildren();
 
   // Bỏ chọn nếu trẻ không còn trong danh sách sau khi tải lại (ví dụ nhận 404 trẻ bị xóa)
@@ -51,10 +55,19 @@ export default function MedicalHealthNotesPage() {
     setSubmitError(err);
   };
 
+  const handleAllergensSuccess = (child: SchoolChildResponse) => {
+    setSubmitError(null);
+    setSuccessNotice(`Đã cập nhật dị nguyên cho trẻ ${child.fullName}.`);
+  };
+
   const handleStartSubmit = () => {
-    setIsSubmitting(true);
+    setSubmittingCount((count) => count + 1);
     setSuccessNotice(null);
     setSubmitError(null);
+  };
+
+  const handleSettledSubmit = () => {
+    setSubmittingCount((count) => Math.max(0, count - 1));
   };
 
   return (
@@ -113,7 +126,16 @@ export default function MedicalHealthNotesPage() {
         onSuccess={handleSuccess}
         onError={handleError}
         onStartSubmit={handleStartSubmit}
-        onSettled={() => setIsSubmitting(false)}
+        onSettled={handleSettledSubmit}
+      />
+
+      {/* Dị nguyên của trẻ, cạnh ô lưu ý (SCR-MED-03, FR-HEALTH-08) */}
+      <ChildAllergensForm
+        selectedChild={currentChild}
+        onSuccess={handleAllergensSuccess}
+        onError={handleError}
+        onStartSubmit={handleStartSubmit}
+        onSettled={handleSettledSubmit}
       />
     </div>
   );

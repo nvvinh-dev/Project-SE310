@@ -133,3 +133,8 @@ export interface AllergenResponse {
   code: string;
   name: string;
 }
+
+// FR-HEALTH-08: Y tế gửi toàn bộ mã dị nguyên của trẻ; trường luôn có mặt, rỗng là bỏ hết (D39 mục 19)
+export interface UpdateChildAllergensRequest {
+  allergenCodes: string[];
+}
