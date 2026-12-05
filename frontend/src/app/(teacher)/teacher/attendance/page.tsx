@@ -92,9 +92,12 @@ export default function TeacherAttendancePage() {
     return map;
   }, [attendances]);
 
-  // Trẻ có cảnh báo dị ứng hôm nay chưa xác nhận → tên dị nguyên trùng (SCR-TCH-01, FR-HEALTH-09)
+  // Trẻ có cảnh báo dị ứng hôm nay chưa xác nhận → tên dị nguyên trùng (SCR-TCH-01, FR-HEALTH-09). Danh mục
+  // đang tải thì chờ, không hiện mã tiếng Anh; danh mục lỗi thì vẫn hiện mã kèm dải lỗi có "Thử lại" bên dưới
+  const isAllergenCatalogPending = allergensQuery.isPending;
   const unacknowledgedAllergies = useMemo(() => {
     const map = new Map<string, string[]>();
+    if (isAllergenCatalogPending) return map;
     for (const warning of allergyWarningsQuery.data ?? []) {
       if (!warning.isAcknowledged) {
         map.set(
@@ -104,7 +107,14 @@ export default function TeacherAttendancePage() {
       }
     }
     return map;
-  }, [allergyWarningsQuery.data, allergensQuery.data]);
+  }, [allergyWarningsQuery.data, allergensQuery.data, isAllergenCatalogPending]);
+
+  // Cảnh báo hoặc danh mục dị nguyên lỗi: một dải lỗi chung, "Thử lại" chỉ tải lại phần lỗi
+  const allergyLoadError = allergyWarningsQuery.error ?? allergensQuery.error;
+  const handleRetryAllergy = () => {
+    if (allergyWarningsQuery.isError) void allergyWarningsQuery.refetch();
+    if (allergensQuery.isError) void allergensQuery.refetch();
+  };
 
   // Compute statistics
   const stats = useMemo(() => {
@@ -259,6 +269,7 @@ export default function TeacherAttendancePage() {
     childrenQuery.refetch();
     attendancesQuery.refetch();
     allergyWarningsQuery.refetch();
+    if (allergensQuery.isError) void allergensQuery.refetch();
   };
 
   // Lỗi khi chưa có dữ liệu thì thay cả danh sách; lỗi lúc tải lại thì giữ danh sách cũ và báo ở
@@ -407,11 +418,11 @@ export default function TeacherAttendancePage() {
       )}
 
       {/* Cảnh báo dị ứng chưa tải được: báo riêng, không chặn điểm danh */}
-      {allergyWarningsQuery.isError && hasData && children.length > 0 && (
+      {allergyLoadError && hasData && children.length > 0 && (
         <ErrorAlert
           title="Không tải được cảnh báo dị ứng hôm nay"
-          message={toApiError(allergyWarningsQuery.error).message}
-          onRetry={() => void allergyWarningsQuery.refetch()}
+          message={toApiError(allergyLoadError).message}
+          onRetry={handleRetryAllergy}
         />
       )}
 

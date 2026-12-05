@@ -131,7 +131,7 @@ export function ClassHealthNotesList({
 function AllergenStatus({ status }: { status: ChildAllergenInfo["status"] }) {
   if (status === "loading") {
     return (
-      <span role="status" className="text-xs sm:text-sm text-outline">
+      <span role="status" className="text-xs sm:text-sm text-on-surface-variant">
         Đang tải dị nguyên...
       </span>
     );
