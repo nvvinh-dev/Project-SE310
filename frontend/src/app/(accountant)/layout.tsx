@@ -11,6 +11,7 @@ const ACCOUNTANT_MENU_ITEMS: NavItem[] = [
   { label: "Hồ sơ giáo viên", href: "/accountant/teachers", icon: "School" },
   { label: "Quản lý thực đơn tuần", href: "/accountant/menu", icon: "Clipboard" },
   { label: "Thông báo nghỉ học", href: "/accountant/notifications", icon: "Alert", iconColorClass: "text-error" },
+  { label: "Đối soát chuyển khoản", href: "/accountant/bank-transactions", icon: "Refresh" },
 ];
 
 export default function AccountantLayout({ children }: { children: React.ReactNode }) {
