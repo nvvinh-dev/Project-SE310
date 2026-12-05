@@ -12,7 +12,8 @@ export interface AllergyWarningRow {
 
 interface TodayAllergyWarningsProps {
   rows: AllergyWarningRow[];
-  displayDate: string;
+  // null khi chưa có dữ liệu cảnh báo
+  displayDate: string | null;
   isLoading: boolean;
   // Chỉ truyền khi chưa có dữ liệu: lỗi lúc tải lại thì giữ danh sách cũ (ui-screens.md §4.2)
   errorMessage: string | null;
@@ -45,7 +46,9 @@ export function TodayAllergyWarnings({
           className="text-base font-bold text-on-surface flex flex-wrap items-center gap-x-2"
         >
           <span>Cảnh báo dị ứng hôm nay</span>
-          <span className="text-sm font-medium text-on-surface-variant">· {displayDate}</span>
+          {displayDate && (
+            <span className="text-sm font-medium text-on-surface-variant">· {displayDate}</span>
+          )}
         </h2>
         {menuDescription && (
           <p className="text-sm text-on-surface-variant whitespace-pre-wrap wrap-anywhere">
