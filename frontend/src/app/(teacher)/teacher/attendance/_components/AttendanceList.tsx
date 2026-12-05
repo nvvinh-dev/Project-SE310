@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { Button, EmptyState, ErrorAlert, Icons, LoadingSpinner } from "@/components";
 import type { ButtonVariant } from "@/components";
 import type {
@@ -27,6 +28,8 @@ interface AttendanceListProps {
   submitting: SubmittingCheckIn | null;
   onCheckIn: (childId: string, status: AttendanceStatus) => void;
   onOpenHealthNote: (child: HomeroomChildResponse) => void;
+  // Tên dị nguyên trùng thực đơn hôm nay của trẻ chưa được xác nhận (FR-HEALTH-09)
+  unacknowledgedAllergies: Map<string, string[]>;
   isLoading: boolean;
   // Chỉ truyền khi chưa có dữ liệu: lỗi lúc tải lại thì trang giữ danh sách cũ (ui-screens.md §4.2)
   errorMessage: string | null;
@@ -50,6 +53,7 @@ export function AttendanceList({
   submitting,
   onCheckIn,
   onOpenHealthNote,
+  unacknowledgedAllergies,
   isLoading,
   errorMessage,
   onRetry,
@@ -106,6 +110,22 @@ export function AttendanceList({
               <p className="font-semibold text-on-surface leading-snug">{child.fullName}</p>
 
               <div className="flex flex-wrap items-center gap-2">
+                {/* Cảnh báo dị ứng hôm nay chưa xác nhận: nhãn đỏ, bấm để mở SCR-TCH-05 (FR-HEALTH-09) */}
+                {unacknowledgedAllergies.has(child.id) && (
+                  <Link
+                    href="/teacher/class-health-notes"
+                    aria-label={`Dị ứng: ${unacknowledgedAllergies.get(child.id)?.join(", ")}. Mở lưu ý sức khỏe của lớp để xác nhận`}
+                    className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full bg-error-container px-2.5 py-1 text-xs font-semibold text-on-error-container transition-shadow hover:shadow-sm"
+                  >
+                    <span className="text-error shrink-0" aria-hidden="true">
+                      <Icons.Alert />
+                    </span>
+                    <span className="wrap-anywhere">
+                      Dị ứng: {unacknowledgedAllergies.get(child.id)?.join(", ")}
+                    </span>
+                  </Link>
+                )}
+
                 {/* Lưu ý sức khỏe (FR-HEALTH-07): đánh dấu nổi bật, bấm để xem nội dung, chỉ đọc */}
                 {child.healthNotes && (
                   <button
