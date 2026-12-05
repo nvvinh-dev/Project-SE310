@@ -1,11 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { EmptyState, ErrorAlert, Icons, LoadingSpinner } from "@/components";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { EmptyState, ErrorAlert, Icons, LoadingSpinner, NoticeBanner } from "@/components";
 import { toApiError } from "@/lib/axios";
 import { useMyChildren, useChildInvoices } from "./_lib/parent-tuition-api";
 import { ChildSelectHeader } from "../attendance/_components/ChildSelectHeader";
 import { InvoiceHistoryTable } from "./_components/InvoiceHistoryTable";
+import { PaymentInstructionDialog } from "./_components/PaymentInstructionDialog";
+import type { ChildInvoiceResponse } from "@/types/tuition";
+
+// Hóa đơn đang mở hộp thoại chuyển khoản, kèm con lúc mở để đổi con thì hộp thoại không lẫn sang con khác
+interface PaymentTarget {
+  childId: string;
+  invoice: ChildInvoiceResponse;
+}
 
 export default function ParentTuitionPage() {
   const [selectedChildId, setSelectedChildId] = useState<string>("");
@@ -79,6 +87,48 @@ export default function ParentTuitionPage() {
     }
   }, [invoicesQuery.isSuccess, invoicesQuery.isError, invoicesQuery.error, activeChildId, childrenQuery]);
 
+  // 3. Hộp thoại thông tin chuyển khoản (FR-TUITION-07, SCR-PAR-06 vùng 3–7)
+  const [paymentTarget, setPaymentTarget] = useState<PaymentTarget | null>(null);
+  const [paymentErrorMessage, setPaymentErrorMessage] = useState<string | null>(null);
+
+  // Hộp thoại chỉ còn ý nghĩa khi hóa đơn vẫn "Chưa thanh toán" trong danh sách mới nhất của đúng con đó.
+  // Sau lỗi 409 (vừa được thanh toán) hay 404 (trẻ ngoài phạm vi), danh sách tải lại không còn hóa đơn này nên
+  // hộp thoại tự đóng và giữ message (SCR-PAR-06 Hành vi 1) mà không phải rẽ nhánh theo mã HTTP
+  const isPaymentTargetPayable =
+    paymentTarget !== null &&
+    paymentTarget.childId === activeChildId &&
+    invoicesList.some((i) => i.id === paymentTarget.invoice.id && i.status === "unpaid");
+  const closedPaymentMessage =
+    paymentTarget !== null && !isPaymentTargetPayable ? paymentErrorMessage : null;
+
+  const handleOpenTransfer = (invoice: ChildInvoiceResponse) => {
+    setPaymentErrorMessage(null);
+    setPaymentTarget({ childId: activeChildId, invoice });
+  };
+
+  const handleClosePayment = () => {
+    setPaymentTarget(null);
+    setPaymentErrorMessage(null);
+  };
+
+  // "Đã chuyển — kiểm tra lại trạng thái": đóng hộp thoại và tải lại vùng 2, không polling (Hành vi 5)
+  const handleCheckPaymentStatus = () => {
+    handleClosePayment();
+    void invoicesQuery.refetch();
+  };
+
+  // Lỗi tải thông tin chuyển khoản: giữ message rồi tải lại danh sách con và hóa đơn (ui-screens.md §4.2)
+  const handlePaymentLoadError = (message: string) => {
+    setPaymentErrorMessage(message);
+    void handleRefresh();
+  };
+
+  // Tải lại thành công thì bỏ message lỗi cũ: hộp thoại đóng sau đó (ví dụ hóa đơn vừa được thanh toán ở Ngân
+  // hàng giả lập) không được hiện lại lỗi đã qua
+  const handlePaymentLoadSuccess = useCallback(() => {
+    setPaymentErrorMessage(null);
+  }, []);
+
   // Xử lý lỗi theo ui-screens.md §4.2 & frontend-conventions.md §3.3:
   // - Chỉ hiện lỗi thay cả màn hình khi chưa có dữ liệu (data === undefined).
   // - Đã có dữ liệu mà lần tải lại bị lỗi thì giữ dữ liệu cũ và báo phía trên.
@@ -112,6 +162,9 @@ export default function ParentTuitionPage() {
           message={childrenErrorMessage}
           onRetry={handleRefresh}
         />
+      )}
+      {closedPaymentMessage && (
+        <NoticeBanner role="alert" message={closedPaymentMessage} onClose={handleClosePayment} />
       )}
       {isInvoicesBackgroundError && invoicesErrorMessage && (
         <ErrorAlert
@@ -152,6 +205,7 @@ export default function ParentTuitionPage() {
             isLoading={isInvoicesInitialLoading}
             errorMessage={isInvoicesInitialError ? invoicesErrorMessage : null}
             onRetry={() => void invoicesQuery.refetch()}
+            onTransfer={handleOpenTransfer}
           />
 
           {/* Vùng 3: Hướng dẫn nộp tiền cố định (ui-screens.md SCR-PAR-06) */}
@@ -161,11 +215,23 @@ export default function ParentTuitionPage() {
                 <Icons.Info />
               </span>
               <p className="wrap-anywhere leading-relaxed">
-                Phụ huynh nộp học phí bằng tiền mặt hoặc chuyển khoản trực tiếp cho nhà trường; văn phòng sẽ cập nhật trạng thái sau khi nhận tiền.
+                Bấm &ldquo;Chuyển khoản&rdquo; ở hóa đơn chưa thanh toán để xem số tài khoản, số tiền và nội dung cần ghi, hoặc nộp tiền mặt tại văn phòng nhà trường. Trạng thái hóa đơn đổi khi nhà trường nhận được tiền.
               </p>
             </div>
           </div>
         </div>
+      )}
+
+      {paymentTarget && isPaymentTargetPayable && (
+        <PaymentInstructionDialog
+          key={paymentTarget.invoice.id}
+          childId={paymentTarget.childId}
+          invoice={paymentTarget.invoice}
+          onClose={handleClosePayment}
+          onCheckStatus={handleCheckPaymentStatus}
+          onLoadError={handlePaymentLoadError}
+          onLoadSuccess={handlePaymentLoadSuccess}
+        />
       )}
     </div>
   );

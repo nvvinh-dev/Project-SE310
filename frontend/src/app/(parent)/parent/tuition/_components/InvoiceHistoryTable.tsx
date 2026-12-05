@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Button,
   EmptyState,
   ErrorAlert,
   InvoiceStatusBadge,
@@ -19,7 +20,7 @@ import { formatVietnamDateFromUtc } from "@/lib/datetime";
 import { formatMoney } from "@/lib/format";
 import type { ChildInvoiceResponse } from "@/types/tuition";
 
-const TABLE_COLUMNS = 4;
+const TABLE_COLUMNS = 5;
 const EMPTY_MESSAGE = "Chưa có hóa đơn học phí nào của con.";
 
 interface InvoiceHistoryTableProps {
@@ -27,6 +28,8 @@ interface InvoiceHistoryTableProps {
   isLoading: boolean;
   errorMessage: string | null;
   onRetry: () => void;
+  // Mở hộp thoại thông tin chuyển khoản; nút chỉ có ở hóa đơn "Chưa thanh toán" (SCR-PAR-06 vùng 2, FR-TUITION-07)
+  onTransfer: (invoice: ChildInvoiceResponse) => void;
 }
 
 export function InvoiceHistoryTable({
@@ -34,7 +37,20 @@ export function InvoiceHistoryTable({
   isLoading,
   errorMessage,
   onRetry,
+  onTransfer,
 }: InvoiceHistoryTableProps) {
+  const renderTransferButton = (item: ChildInvoiceResponse, className: string) =>
+    item.status === "unpaid" ? (
+      <Button
+        size="sm"
+        onClick={() => onTransfer(item)}
+        aria-label={`Chuyển khoản hóa đơn ${item.description}`}
+        className={className}
+      >
+        Chuyển khoản
+      </Button>
+    ) : null;
+
   return (
     <div className="space-y-4 min-w-0">
       {/* 1. Giao diện Desktop (Bảng Table) từ màn hình xl trở lên (design-system.md §6, khuôn SCR-ADM-02) */}
@@ -46,6 +62,9 @@ export function InvoiceHistoryTable({
               <TableHead className="min-w-[280px]">Mô tả</TableHead>
               <TableHead className="min-w-[160px] text-right">Số tiền</TableHead>
               <TableHead className="min-w-[160px] text-center">Trạng thái</TableHead>
+              <TableHead className="min-w-[140px] text-right">
+                <span className="sr-only">Thao tác</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
 
@@ -74,6 +93,9 @@ export function InvoiceHistoryTable({
                   </TableCell>
                   <TableCell className="text-center whitespace-nowrap">
                     <InvoiceStatusBadge status={item.status} />
+                  </TableCell>
+                  <TableCell className="text-right whitespace-nowrap">
+                    {renderTransferButton(item, "")}
                   </TableCell>
                 </TableRow>
               ))
@@ -127,6 +149,8 @@ export function InvoiceHistoryTable({
                     {formatMoney(item.amount)}
                   </span>
                 </div>
+
+                {renderTransferButton(item, "w-full min-h-11")}
               </div>
             ))}
           </div>
