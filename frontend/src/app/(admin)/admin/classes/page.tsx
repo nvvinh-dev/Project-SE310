@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import {
   Button,
+  Checkbox,
   EmptyState,
   ErrorAlert,
   Icons,
@@ -22,6 +23,7 @@ import {
   TableRow,
 } from "@/components";
 import { toApiError } from "@/lib/axios";
+import { BATCH_MAX_ITEMS } from "@/lib/batch";
 import { normalizeForSearch } from "@/lib/text";
 import type { ClassPlacementResponse, ClassResponse } from "@/types/class";
 import { useClassPlacements, useClasses } from "./_lib/classes-api";
@@ -30,12 +32,13 @@ import { PlacementClassBadge } from "./_components/ClassBadges";
 import { ClassCards } from "./_components/ClassCards";
 import { ArchiveClassDialog, ClassFormModal } from "./_components/ClassFormModal";
 import { AssistantTeachersModal } from "./_components/AssistantTeachersModal";
+import { BatchAssignClassModal } from "./_components/BatchAssignClassModal";
 import { AssignClassModal, RemoveFromClassDialog } from "./_components/ClassPlacementModal";
 import { HomeroomTeacherModal, RemoveHomeroomTeacherDialog } from "./_components/HomeroomTeacherModal";
 
 // Cỡ trang mặc định của frontend-conventions.md §3.4; SCR-ADM-03 không ghi cỡ riêng
 const PAGE_SIZE = 20;
-const TABLE_COLUMNS = 4;
+const TABLE_COLUMNS = 5;
 const UNASSIGNED_FILTER = "unassigned";
 
 interface FilterValues {
@@ -56,6 +59,7 @@ type DialogState =
   | { type: "assistantTeachers"; cls: ClassResponse }
   | { type: "assignClass"; placement: ClassPlacementResponse }
   | { type: "removeFromClass"; placement: ClassPlacementResponse }
+  | { type: "batchAssign"; childIds: string[] }
   | null;
 
 export default function ClassesPage() {
@@ -91,6 +95,21 @@ export default function ClassesPage() {
 
   const placements = placementsQuery.data;
 
+  // Trẻ đã chọn để xếp nhiều trẻ vào một lớp (D39 mục 21). Giữ qua đổi trang và đổi bộ lọc. Trẻ không còn
+  // trong danh sách sau khi tải lại thì tự rời lựa chọn, vì lựa chọn luôn lấy lại từ danh sách hiện có
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const selectedPlacements = useMemo(() => {
+    const selected = new Set(selectedIds);
+    return (placements ?? []).filter((placement) => selected.has(placement.childId));
+  }, [placements, selectedIds]);
+  const selectedIdSet = new Set(selectedPlacements.map((placement) => placement.childId));
+  const selectedCount = selectedPlacements.length;
+  const isSelectionFull = selectedCount >= BATCH_MAX_ITEMS;
+
+  const toggleSelected = (childId: string) =>
+    setSelectedIds((ids) => (ids.includes(childId) ? ids.filter((id) => id !== childId) : [...ids, childId]));
+  const clearSelection = () => setSelectedIds([]);
+
   // Tìm và lọc ở client trên toàn bộ danh sách rồi mới cắt trang; giữ thứ tự backend trả về
   const filteredPlacements = useMemo(() => {
     if (!placements) return [];
@@ -108,6 +127,29 @@ export default function ClassesPage() {
   // Danh sách ngắn lại sau khi lọc hay tải lại thì không đứng ở trang đã hết dữ liệu
   const currentPage = Math.min(page, totalPages);
   const pagePlacements = filteredPlacements.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  // Ô chọn cả trang: bỏ chọn khi cả trang đã chọn, ngược lại chọn thêm các trẻ chưa chọn của trang. Khóa
+  // khi chọn thêm cả trang sẽ quá giới hạn mỗi lần xếp
+  const pageChildIds = pagePlacements.map((placement) => placement.childId);
+  const isPageAllSelected = pageChildIds.length > 0 && pageChildIds.every((id) => selectedIdSet.has(id));
+  const pageUnselectedCount = pageChildIds.filter((id) => !selectedIdSet.has(id)).length;
+  const canSelectPage = isPageAllSelected || selectedCount + pageUnselectedCount <= BATCH_MAX_ITEMS;
+  const togglePage = () => {
+    const currentIds = selectedPlacements.map((placement) => placement.childId);
+    if (isPageAllSelected) {
+      const pageIds = new Set(pageChildIds);
+      setSelectedIds(currentIds.filter((id) => !pageIds.has(id)));
+    } else {
+      setSelectedIds([...currentIds, ...pageChildIds.filter((id) => !selectedIdSet.has(id))]);
+    }
+  };
+
+  const selectionProps: SelectionProps = {
+    isSelected: (childId) => selectedIdSet.has(childId),
+    // Đủ giới hạn thì khóa ô của trẻ chưa chọn, ô của trẻ đã chọn vẫn bỏ chọn được
+    isDisabled: (childId) => isSelectionFull && !selectedIdSet.has(childId),
+    onToggle: toggleSelected,
+  };
 
   const closeDialog = () => setDialog(null);
 
@@ -217,6 +259,15 @@ export default function ClassesPage() {
             <Table>
               <TableHeader>
                 <tr>
+                  <TableHead className="w-12">
+                    <Checkbox
+                      aria-label="Chọn tất cả trẻ ở trang này"
+                      checked={isPageAllSelected}
+                      disabled={isInitialLoading || pageChildIds.length === 0 || !canSelectPage}
+                      title={canSelectPage ? undefined : `Mỗi lần xếp tối đa ${BATCH_MAX_ITEMS} trẻ`}
+                      onChange={togglePage}
+                    />
+                  </TableHead>
                   <TableHead>Họ tên</TableHead>
                   <TableHead>Ngày sinh</TableHead>
                   <TableHead>Lớp hiện tại</TableHead>
@@ -239,6 +290,14 @@ export default function ClassesPage() {
                 ) : (
                   pagePlacements.map((placement) => (
                     <TableRow key={placement.childId}>
+                      <TableCell>
+                        <Checkbox
+                          aria-label={`Chọn ${placement.fullName}`}
+                          checked={selectionProps.isSelected(placement.childId)}
+                          disabled={selectionProps.isDisabled(placement.childId)}
+                          onChange={() => selectionProps.onToggle(placement.childId)}
+                        />
+                      </TableCell>
                       <TableCell className="font-semibold break-words">{placement.fullName}</TableCell>
                       <TableCell className="text-on-surface-variant whitespace-nowrap">
                         {formatDateOnly(placement.dateOfBirth)}
@@ -277,11 +336,15 @@ export default function ClassesPage() {
                     className="rounded-3xl border border-slate-200/90 bg-surface-container-lowest p-4 shadow-sm space-y-3"
                   >
                     <div className="flex items-start justify-between gap-3">
+                      {/* Cả họ tên và ngày sinh là nhãn của ô chọn, nên vùng chạm đủ lớn trên điện thoại */}
                       <div className="min-w-0">
-                        <p className="font-semibold text-on-surface break-words">{placement.fullName}</p>
-                        <p className="text-xs text-on-surface-variant">
-                          Ngày sinh {formatDateOnly(placement.dateOfBirth)}
-                        </p>
+                        <Checkbox
+                          label={<span className="font-semibold break-words">{placement.fullName}</span>}
+                          description={`Ngày sinh ${formatDateOnly(placement.dateOfBirth)}`}
+                          checked={selectionProps.isSelected(placement.childId)}
+                          disabled={selectionProps.isDisabled(placement.childId)}
+                          onChange={() => selectionProps.onToggle(placement.childId)}
+                        />
                       </div>
                       <PlacementClassBadge name={placement.className} />
                     </div>
@@ -306,6 +369,36 @@ export default function ClassesPage() {
               pageSize={PAGE_SIZE}
               onPageChange={setPage}
             />
+          )}
+
+          {/* Thanh lựa chọn đứng sau danh sách để sticky giữ nó ở đáy màn hình trong lúc cuộn danh sách */}
+          {selectedCount > 0 && (
+            <div
+              role="region"
+              aria-label="Trẻ đã chọn"
+              className="sticky bottom-4 z-10 rounded-2xl border border-primary/20 bg-surface-container-lowest p-4 shadow-md flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="space-y-0.5">
+                <p className="text-sm font-semibold text-on-surface" aria-live="polite">
+                  Đã chọn {selectedCount} trẻ
+                </p>
+                {isSelectionFull && (
+                  <p className="text-xs text-on-surface-variant">Mỗi lần xếp tối đa {BATCH_MAX_ITEMS} trẻ.</p>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => setDialog({ type: "batchAssign", childIds: Array.from(selectedIdSet) })}
+                  className="min-h-11 sm:min-h-0"
+                >
+                  Xếp vào lớp
+                </Button>
+                <Button size="sm" variant="ghost" onClick={clearSelection} className="min-h-11 sm:min-h-0">
+                  Bỏ chọn
+                </Button>
+              </div>
+            </div>
           )}
         </div>
       </section>
@@ -374,6 +467,17 @@ export default function ClassesPage() {
         />
       )}
 
+      {dialog?.type === "batchAssign" && (
+        <BatchAssignClassModal
+          childIds={dialog.childIds}
+          onClose={closeDialog}
+          onSuccess={(updated, cls) => {
+            clearSelection();
+            finish(`Đã xếp ${updated.length} trẻ vào ${cls.name}.`);
+          }}
+        />
+      )}
+
       {dialog?.type === "removeFromClass" && (
         <RemoveFromClassDialog
           placement={dialog.placement}
@@ -385,6 +489,12 @@ export default function ClassesPage() {
       )}
     </div>
   );
+}
+
+interface SelectionProps {
+  isSelected: (childId: string) => boolean;
+  isDisabled: (childId: string) => boolean;
+  onToggle: (childId: string) => void;
 }
 
 interface PlacementActionHandlers {

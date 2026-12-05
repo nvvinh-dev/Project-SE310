@@ -7,6 +7,7 @@ import type {
   AssignAssistantTeachersRequest,
   AssignClassRequest,
   AssignHomeroomTeacherRequest,
+  BatchAssignClassRequest,
   ClassPlacementResponse,
   ClassResponse,
   GradeLevelResponse,
@@ -154,6 +155,30 @@ export function useAssignClass() {
       queryClient.setQueryData<ClassPlacementResponse[]>(CLASS_PLACEMENTS_QUERY_KEY, (placements) =>
         placements?.map((placement) => (placement.childId === updated.childId ? updated : placement))
       ),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: CLASS_PLACEMENTS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: CLASSES_QUERY_KEY }),
+      ]),
+  });
+}
+
+// Xếp hoặc chuyển nhiều trẻ vào một lớp trong một lần gửi, tất cả hoặc không (D39 mục 21, AC-CLASS-13).
+// Thành công thì thay ngay dòng của các trẻ bằng bản ghi API trả về. Như useAssignClass, tải lại danh sách
+// trẻ và danh sách lớp cả khi lỗi: 409 lớp không đủ chỗ, vừa lưu trữ hay dữ liệu vừa đổi nghĩa là số trẻ
+// của lớp hay lớp của trẻ đang hiện đã cũ
+export function useAssignClassBatch() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (body: BatchAssignClassRequest) =>
+      unwrap(await apiClient.put<ApiResponse<ClassPlacementResponse[]>>("/api/class-placements/batch", body)),
+    onSuccess: (updated) => {
+      const byChildId = new Map(updated.map((placement) => [placement.childId, placement]));
+      queryClient.setQueryData<ClassPlacementResponse[]>(CLASS_PLACEMENTS_QUERY_KEY, (placements) =>
+        placements?.map((placement) => byChildId.get(placement.childId) ?? placement)
+      );
+    },
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: CLASS_PLACEMENTS_QUERY_KEY }),
