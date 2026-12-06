@@ -46,7 +46,12 @@ export default function ParentWeeklyMenuPage() {
     enabled: !childrenQuery.isPending,
   });
   const menuData = menuQuery.data;
+  // Danh mục dị nguyên để đổi mã sang tên tiếng Việt. Đang tải thì chờ rồi mới hiện thực đơn; lỗi thì có dải lỗi
+  // kèm "Thử lại", thực đơn vẫn hiện mã để không mất thông tin dị ứng (ui-screens.md §4.2)
   const allergensQuery = useAllergens();
+  const allergensErrorMessage = allergensQuery.error
+    ? toApiError(allergensQuery.error).message
+    : null;
 
   // Thực đơn rỗng hay lỗi khi xem kèm con có thể do con vừa bị gỡ liên kết (404 ngoài phạm vi): tải lại danh
   // sách con một lần cho mỗi tuần và con, không rẽ nhánh theo mã lỗi (ui-screens.md §4.2, §10)
@@ -80,7 +85,7 @@ export default function ParentWeeklyMenuPage() {
   // - isInitialLoading: chưa có dữ liệu và đang tải lần đầu
   // - isInitialError: chưa có dữ liệu nào trong cache (undefined) và gặp lỗi
   // - hasStaleData: đã có dữ liệu trong cache (kể cả tuần rỗng null), khi tải lại lỗi thì giữ nguyên và cảnh báo phía trên
-  const isInitialLoading = menuQuery.isPending || childrenQuery.isPending;
+  const isInitialLoading = menuQuery.isPending || childrenQuery.isPending || allergensQuery.isPending;
   const isInitialError = menuQuery.isError && menuData === undefined;
   const hasStaleData = menuData !== undefined;
 
@@ -118,6 +123,14 @@ export default function ParentWeeklyMenuPage() {
           title="Không tải được danh sách con"
           message={toApiError(childrenQuery.error).message}
           onRetry={() => void childrenQuery.refetch()}
+        />
+      )}
+
+      {allergensErrorMessage && (
+        <ErrorAlert
+          title="Không tải được danh mục dị nguyên"
+          message={allergensErrorMessage}
+          onRetry={() => void allergensQuery.refetch()}
         />
       )}
 
