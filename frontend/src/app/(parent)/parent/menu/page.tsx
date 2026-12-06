@@ -117,10 +117,15 @@ export default function ParentWeeklyMenuPage() {
         </p>
       )}
 
-      {/* Danh sách con lỗi: vẫn hiện thực đơn, chỉ không đối chiếu được dị ứng */}
+      {/* Danh sách con lỗi: vẫn hiện thực đơn, chỉ không đối chiếu được dị ứng. Đã có danh sách mà tải lại lỗi
+          thì giữ danh sách cũ, tiêu đề ghi "làm mới" (ui-screens.md §4.2) */}
       {childrenQuery.isError && (
         <ErrorAlert
-          title="Không tải được danh sách con"
+          title={
+            childrenQuery.data === undefined
+              ? "Không tải được danh sách con"
+              : "Không thể làm mới danh sách con"
+          }
           message={toApiError(childrenQuery.error).message}
           onRetry={() => void childrenQuery.refetch()}
         />
