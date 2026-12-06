@@ -34,7 +34,7 @@ export function ChildAllergensCard({
     <div className="rounded-3xl border border-slate-200/90 bg-surface-container-lowest p-4 shadow-xs space-y-2">
       <p className="text-sm font-semibold text-on-surface">Dị nguyên</p>
       {list.length === 0 ? (
-        <p className="text-sm text-outline">Chưa có dị nguyên nào được ghi.</p>
+        <p className="text-sm text-on-surface-variant">Chưa có dị nguyên nào được ghi.</p>
       ) : (
         <ul className="flex flex-wrap gap-2" aria-label="Dị nguyên của con">
           {list.map((allergen) => (

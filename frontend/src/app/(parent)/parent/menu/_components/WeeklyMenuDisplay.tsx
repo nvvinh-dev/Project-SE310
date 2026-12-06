@@ -61,7 +61,7 @@ export const WeeklyMenuDisplay = ({ items, allergens, childFullName }: WeeklyMen
                   )}
                 </>
               ) : (
-                <p className="text-sm text-outline italic">
+                <p className="text-sm text-on-surface-variant italic">
                   Chưa có thực đơn
                 </p>
               )}
