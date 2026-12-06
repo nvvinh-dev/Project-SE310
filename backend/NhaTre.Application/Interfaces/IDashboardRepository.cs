@@ -6,10 +6,11 @@ namespace NhaTre.Application.Interfaces;
 // (database-design.md §2)
 public interface IDashboardRepository
 {
-    // Số trẻ của từng lớp, xếp theo nhóm tuổi: Mầm, Chồi, Lá
-    Task<IReadOnlyList<ClassChildCountResponse>> GetClassChildCountsAsync();
+    // Số trẻ của từng khối theo lớp hiện tại của trẻ, đủ 3 khối xếp theo sort_order: Mầm, Chồi, Lá
+    Task<IReadOnlyList<GradeLevelChildCountResponse>> GetGradeLevelChildCountsAsync();
 
-    // Số bản ghi điểm danh và số bản ghi Present của từng lớp có attendance_date trong
-    // [fromDate, toDateExclusive), xếp theo nhóm tuổi: Mầm, Chồi, Lá
-    Task<IReadOnlyList<ClassAttendanceCount>> GetClassAttendanceCountsAsync(DateOnly fromDate, DateOnly toDateExclusive);
+    // Số bản ghi điểm danh và số bản ghi Present của từng khối có attendance_date trong
+    // [fromDate, toDateExclusive), khối lấy theo lớp hiện tại của trẻ; đủ 3 khối xếp theo sort_order
+    Task<IReadOnlyList<GradeLevelAttendanceCount>> GetGradeLevelAttendanceCountsAsync(
+        DateOnly fromDate, DateOnly toDateExclusive);
 }
