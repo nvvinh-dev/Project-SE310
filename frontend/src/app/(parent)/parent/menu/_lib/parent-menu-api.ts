@@ -7,26 +7,33 @@ import type { WeeklyMenuResponse } from "@/types/menu";
 
 export const WEEKLY_MENU_QUERY_KEY = "weekly-menus";
 
-export const weeklyMenuQueryKey = (weekStartDate: string) =>
-  [WEEKLY_MENU_QUERY_KEY, { weekStartDate }] as const;
+// childId = null khi chưa có con nào để đối chiếu dị ứng; thực đơn vẫn là dữ liệu toàn trường
+export const weeklyMenuQueryKey = (weekStartDate: string, childId: string | null) =>
+  [WEEKLY_MENU_QUERY_KEY, { weekStartDate, childId }] as const;
 
 /**
  * Hook tải thực đơn tuần của nhà trường (FR-MENU-02, UC-MENU-02, AC-MENU-02).
  * - weekStartDate: ngày thứ Hai của tuần dạng yyyy-MM-dd.
+ * - childId: con đang chọn; có thì backend trả thêm matchedAllergenCodes là dị nguyên của ngày trùng với dị
+ *   nguyên của con (FR-MENU-03). enabled = false khi chưa biết danh sách con, để không tải hai lần.
  * - Tuần chưa có thực đơn (404 Not Found) được xem là trạng thái rỗng hợp lệ (UC-MENU-02 E1),
  *   trả về data: null để giao diện hiển thị EmptyState mà không báo lỗi đỏ (SCR-PAR-07).
  * - retry: false theo frontend-conventions.md §3.3 để tránh trễ 7 giây khi người dùng chọn tuần chưa có thực đơn.
  */
-export function useWeeklyMenu(weekStartDate: string) {
+export function useWeeklyMenu(
+  weekStartDate: string,
+  childId: string | null,
+  options: { enabled?: boolean } = {}
+) {
   return useQuery<WeeklyMenuResponse | null>({
-    queryKey: weeklyMenuQueryKey(weekStartDate),
+    queryKey: weeklyMenuQueryKey(weekStartDate, childId),
     queryFn: async () => {
       if (!weekStartDate) return null;
       try {
         const res = await apiClient.get<ApiResponse<WeeklyMenuResponse>>(
           "/api/weekly-menus",
           {
-            params: { weekStartDate },
+            params: childId ? { weekStartDate, childId } : { weekStartDate },
           }
         );
         return res.data.data ?? null;
@@ -39,7 +46,7 @@ export function useWeeklyMenu(weekStartDate: string) {
         throw err;
       }
     },
-    enabled: Boolean(weekStartDate),
+    enabled: Boolean(weekStartDate) && (options.enabled ?? true),
     retry: false,
   });
 }
