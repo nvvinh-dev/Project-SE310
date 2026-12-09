@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AttendanceStatusBadge,
   EmptyState,
   ErrorAlert,
   LoadingSpinner,
@@ -17,7 +18,6 @@ import {
 } from "@/components";
 import type { ChildAttendanceResponse } from "@/types/attendance";
 import { formatVietnamShortDate, formatVietnamTime } from "@/lib/datetime";
-import { AttendanceStatusBadge } from "./AttendanceStatusBadge";
 
 // SCR-PAR-02: Bố cục 3 cột (Ngày | Trạng thái | Giờ ghi nhận)
 const TABLE_COLUMNS = 3;

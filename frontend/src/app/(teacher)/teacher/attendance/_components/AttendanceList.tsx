@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { Button, EmptyState, ErrorAlert, Icons, LoadingSpinner } from "@/components";
+import { AttendanceStatusBadge, Button, EmptyState, ErrorAlert, Icons, LoadingSpinner } from "@/components";
 import type { ButtonVariant } from "@/components";
 import type {
   AttendanceResponse,
@@ -11,7 +11,6 @@ import type {
 } from "@/types/attendance";
 import { ATTENDANCE_STATUS_LABELS } from "@/types/attendance";
 import { formatVietnamTime } from "@/lib/datetime";
-import { AttendanceStatusBadge } from "./AttendanceStatusBadge";
 
 export interface AttendanceRowItem {
   child: HomeroomChildResponse;

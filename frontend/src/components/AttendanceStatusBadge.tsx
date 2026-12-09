@@ -1,11 +1,10 @@
-"use client";
-
-import React from "react";
 import type { AttendanceStatus } from "@/types/attendance";
 import { ATTENDANCE_STATUS_LABELS } from "@/types/attendance";
 
+// Dùng chung cho Giáo viên (SCR-TCH-01, SCR-TCH-02) và Phụ huynh (SCR-PAR-02).
 // Tông theo design-system.md §3.2: Có mặt tích cực, Vắng có phép cảnh báo, Vắng không phép nguy
-// hiểm, chưa điểm danh trung tính. Khuôn nhãn theo §5.1 (RoleBadge, StatusBadge của SCR-ADM-02)
+// hiểm, chưa điểm danh trung tính. Khuôn nhãn theo §5.1 (RoleBadge, StatusBadge của SCR-ADM-02).
+// Không truyền status (trẻ chưa có bản ghi trong ngày) thì hiện "Chưa điểm danh".
 const TONE_CLASSES: Record<AttendanceStatus | "Unrecorded", { badge: string; dot: string }> = {
   Present: { badge: "bg-primary-fixed/40 text-primary", dot: "bg-primary" },
   AbsentExcused: { badge: "bg-amber-100 text-amber-800", dot: "bg-amber-600" },
