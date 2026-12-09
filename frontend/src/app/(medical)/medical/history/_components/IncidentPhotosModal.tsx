@@ -89,7 +89,7 @@ export function IncidentPhotosModal({
         )}
 
         <div className="pt-2 flex justify-end">
-          <Button variant="outline" size="sm" onClick={onClose}>
+          <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={onClose}>
             Đóng
           </Button>
         </div>
