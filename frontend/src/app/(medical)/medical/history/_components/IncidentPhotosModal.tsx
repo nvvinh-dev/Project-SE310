@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Button, ErrorAlert, Icons, LoadingSpinner, Modal } from "@/components";
+import { Button, ErrorAlert, IncidentPhotoGallery, LoadingSpinner, Modal } from "@/components";
 import { toApiError } from "@/lib/axios";
 import { formatMeasurementDateTime } from "@/lib/datetime";
 import { healthHistoryQueryKey, useIncident } from "../_lib/history-api";
@@ -15,7 +15,7 @@ interface IncidentPhotosModalProps {
 }
 
 // SCR-MED-02 Vùng 4: Ảnh của sự cố (ui-screens.md Vùng 4 & Hành vi, AC-HEALTH-18, D53)
-// Y tế mở sự cố để xem ảnh đã đính kèm. Ảnh có URL ký hạn 60 phút; ảnh tải lỗi thì gọi lại để nhận URL mới.
+// Y tế mở sự cố để xem ảnh đã đính kèm; phần hiển thị ảnh và xử lý URL hết hạn nằm ở IncidentPhotoGallery.
 export function IncidentPhotosModal({
   isOpen,
   onClose,
@@ -23,10 +23,7 @@ export function IncidentPhotosModal({
   childId,
 }: IncidentPhotosModalProps) {
   const queryClient = useQueryClient();
-  const { data: incident, isLoading, isError, error, refetch, isFetching } = useIncident(incidentId);
-  const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
-  const retriedPhotosRef = useRef<Set<string>>(new Set());
-  const isRefetchingRef = useRef(false);
+  const { data: incident, isLoading, isError, error, refetch } = useIncident(incidentId);
 
   // Khi mở sự cố bị lỗi (đặc biệt là 404 sự cố không tồn tại):
   // làm mới dòng thời gian của trẻ theo ui-screens.md §4.2 và frontend-conventions.md §5
@@ -38,32 +35,6 @@ export function IncidentPhotosModal({
       });
     }
   }, [isError, childId, queryClient]);
-
-  // Khi ảnh tải lỗi (URL ký hết hạn - D53): tự động gọi lại API để nhận URL mới.
-  // Bỏ qua lần gọi lại nếu đang có một lần tải dở để tránh trùng lặp khi nhiều ảnh cùng hết hạn.
-  const handleImageError = (photoId: string) => {
-    if (!retriedPhotosRef.current.has(photoId)) {
-      retriedPhotosRef.current.add(photoId);
-      if (!isFetching && !isRefetchingRef.current) {
-        isRefetchingRef.current = true;
-        void refetch().finally(() => {
-          isRefetchingRef.current = false;
-        });
-      }
-    } else {
-      setImageErrors((prev) => ({ ...prev, [photoId]: true }));
-    }
-  };
-
-  const handleRetryPhoto = (photoId: string) => {
-    setImageErrors((prev) => {
-      const next = { ...prev };
-      delete next[photoId];
-      return next;
-    });
-    retriedPhotosRef.current.delete(photoId);
-    void refetch();
-  };
 
   return (
     <Modal
@@ -106,61 +77,19 @@ export function IncidentPhotosModal({
             </div>
 
             {/* Danh sách ảnh */}
-            {incident.photos.length === 0 ? (
-              <p className="text-center text-sm text-outline py-6">
-                Sự cố này chưa có ảnh đính kèm.
-              </p>
-            ) : (
-              <div className="space-y-2">
+            <div className="space-y-2">
+              {incident.photos.length > 0 && (
                 <p className="text-xs font-semibold text-on-surface-variant">
                   Ảnh đính kèm ({incident.photos.length} ảnh):
                 </p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {incident.photos.map((photo, index) => {
-                    const isPhotoBroken = Boolean(imageErrors[photo.id]);
-
-                    return (
-                      <div
-                        key={photo.id}
-                        className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 aspect-4/3 flex items-center justify-center shadow-xs"
-                      >
-                        {isPhotoBroken ? (
-                          <div className="flex flex-col items-center justify-center p-4 text-center space-y-2 text-outline">
-                            <span className="p-2.5 rounded-full bg-slate-200 text-slate-500" aria-hidden="true">
-                              <Icons.Alert />
-                            </span>
-                            <span className="text-xs text-error font-medium">
-                              Không thể tải ảnh
-                            </span>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleRetryPhoto(photo.id)}
-                            >
-                              Thử lại
-                            </Button>
-                          </div>
-                        ) : (
-                          /* eslint-disable-next-line @next/next/no-img-element */
-                          <img
-                            src={photo.url}
-                            alt={`Ảnh sự cố ${index + 1}`}
-                            onError={() => handleImageError(photo.id)}
-                            className="w-full h-full object-contain"
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+              )}
+              <IncidentPhotoGallery photos={incident.photos} onRefreshUrls={refetch} />
+            </div>
           </>
         )}
 
         <div className="pt-2 flex justify-end">
-          <Button variant="outline" size="sm" onClick={onClose}>
+          <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={onClose}>
             Đóng
           </Button>
         </div>

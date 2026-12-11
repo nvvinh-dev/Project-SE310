@@ -2,6 +2,7 @@
 
 import React from "react";
 import {
+  AttendanceStatusBadge,
   EmptyState,
   ErrorAlert,
   LoadingSpinner,
@@ -18,7 +19,6 @@ import {
 } from "@/components";
 import type { AttendanceResponse } from "@/types/attendance";
 import { formatVietnamShortDate, formatVietnamTime } from "@/lib/datetime";
-import { AttendanceStatusBadge } from "../../attendance/_components/AttendanceStatusBadge";
 
 interface AttendanceHistoryTableProps {
   items: AttendanceResponse[];
