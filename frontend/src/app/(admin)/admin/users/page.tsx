@@ -28,7 +28,7 @@ import { normalizeForSearch } from "@/lib/text";
 import type { Role } from "@/types/auth";
 import type { UserResponse } from "@/types/user";
 import { useUsers } from "./_lib/users-api";
-import { ROLES } from "./_lib/user-rules";
+import { ROLES, isTestName } from "./_lib/user-rules";
 import { AccountStatusDialog } from "./_components/AccountStatusDialog";
 import { ChangeRoleModal, ConfirmChangeRoleDialog } from "./_components/ChangeRoleModal";
 import { ConfirmResetPasswordDialog, ResetPasswordModal } from "./_components/ResetPasswordModal";
@@ -37,7 +37,6 @@ import { CreateUserModal, EditUserModal } from "./_components/UserFormModal";
 
 const PAGE_SIZE = 10;
 const TABLE_COLUMNS = 5;
-const TEST_ACCOUNT_PREFIX = "[TEST]";
 
 const ROLE_FILTER_OPTIONS = [
   { value: "", label: "Tất cả vai trò" },
@@ -97,7 +96,7 @@ export default function UsersPage() {
 
   // Ẩn tài khoản test của nhóm (họ tên bắt đầu bằng "[TEST]") khỏi danh sách
   const users = useMemo(
-    () => usersQuery.data?.filter((user) => !user.fullName.trimStart().startsWith(TEST_ACCOUNT_PREFIX)),
+    () => usersQuery.data?.filter((user) => !isTestName(user.fullName)),
     [usersQuery.data]
   );
 

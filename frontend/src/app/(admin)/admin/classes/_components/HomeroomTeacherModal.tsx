@@ -14,6 +14,7 @@ import {
 import { toApiError } from "@/lib/axios";
 import type { ClassResponse } from "@/types/class";
 import { useUsers } from "../../users/_lib/users-api";
+import { isTestName } from "../../users/_lib/user-rules";
 import { useAssignHomeroomTeacher } from "../_lib/classes-api";
 import { formatAgeRange, teacherUserIdRules } from "../_lib/class-rules";
 import { MissingBadge } from "./ClassBadges";
@@ -35,7 +36,7 @@ export function HomeroomTeacherModal({ cls, onClose, onSuccess }: HomeroomTeache
   const usersQuery = useUsers();
   const assignTeacher = useAssignHomeroomTeacher();
   const isPending = assignTeacher.isPending;
-  const currentTeacher = cls.homeroomTeacher;
+  const currentTeacher = visibleHomeroomTeacher(cls);
 
   const {
     register,
@@ -46,7 +47,9 @@ export function HomeroomTeacherModal({ cls, onClose, onSuccess }: HomeroomTeache
     mode: "onTouched",
   });
 
-  const teachers = (usersQuery.data ?? []).filter((user) => user.role === "Teacher" && user.isActive);
+  const teachers = (usersQuery.data ?? []).filter(
+    (user) => user.role === "Teacher" && user.isActive && !isTestName(user.fullName)
+  );
 
   // Giáo viên chủ nhiệm hiện tại và giáo viên phụ của chính lớp này bị khóa trong danh sách: chọn một
   // trong hai backend đều trả 409 (BR-CLASS-04). Kèm email để phân biệt hai giáo viên trùng họ tên
@@ -149,8 +152,14 @@ export function HomeroomTeacherModal({ cls, onClose, onSuccess }: HomeroomTeache
   );
 }
 
+// Giáo viên chủ nhiệm là tài khoản [TEST] thì coi như lớp chưa có, giống thẻ lớp
+function visibleHomeroomTeacher(cls: ClassResponse) {
+  return cls.homeroomTeacher && !isTestName(cls.homeroomTeacher.fullName) ? cls.homeroomTeacher : null;
+}
+
 function ClassSummary({ cls }: { cls: ClassResponse }) {
   const ageRange = formatAgeRange(cls);
+  const homeroomTeacher = visibleHomeroomTeacher(cls);
 
   return (
     <div className="rounded-2xl border border-slate-200/90 bg-surface-container-lowest p-4 space-y-2">
@@ -160,8 +169,8 @@ function ClassSummary({ cls }: { cls: ClassResponse }) {
       </p>
       <div className="flex flex-wrap items-center gap-2 text-xs text-on-surface-variant">
         <span>Giáo viên chủ nhiệm hiện tại:</span>
-        {cls.homeroomTeacher ? (
-          <span className="font-semibold text-on-surface break-words">{cls.homeroomTeacher.fullName}</span>
+        {homeroomTeacher ? (
+          <span className="font-semibold text-on-surface break-words">{homeroomTeacher.fullName}</span>
         ) : (
           <MissingBadge label="Chưa có" />
         )}
