@@ -1,5 +1,14 @@
 import type { ClassResponse } from "@/types/class";
 
+// Sắp họ tên theo kiểu tiếng Việt: theo tên (chữ cuối) từ A đến Z, trùng tên thì theo cả họ tên.
+// Collator "vi" xếp đúng chữ có dấu (A < Ă < Â, D < Đ)
+const vietnameseCollator = new Intl.Collator("vi", { sensitivity: "base" });
+const givenName = (fullName: string) => fullName.trim().split(/\s+/).at(-1) ?? "";
+
+export function compareVietnameseName(a: string, b: string): number {
+  return vietnameseCollator.compare(givenName(a), givenName(b)) || vietnameseCollator.compare(a, b);
+}
+
 // Hai ô chọn bắt đầu rỗng (ui-screens.md §4.3). Bỏ giáo viên chủ nhiệm và gỡ lớp đi bằng nút riêng
 // gửi null, nên ở hai form này bắt buộc phải chọn
 type FieldRules = { validate: Record<string, (value: string) => true | string> };

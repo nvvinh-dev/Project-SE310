@@ -28,7 +28,7 @@ import { normalizeForSearch } from "@/lib/text";
 import type { ClassPlacementResponse, ClassResponse } from "@/types/class";
 import { isTestName } from "../users/_lib/user-rules";
 import { useClassPlacements, useClasses } from "./_lib/classes-api";
-import { formatDateOnly } from "./_lib/class-rules";
+import { compareVietnameseName, formatDateOnly } from "./_lib/class-rules";
 import { PlacementClassBadge } from "./_components/ClassBadges";
 import { ClassCards } from "./_components/ClassCards";
 import { ArchiveClassDialog, ClassFormModal } from "./_components/ClassFormModal";
@@ -94,9 +94,13 @@ export default function ClassesPage() {
     ...(classesQuery.data ?? []).map((cls) => ({ value: cls.id, label: cls.name })),
   ];
 
-  // Ẩn trẻ test của nhóm (họ tên bắt đầu bằng "[TEST]"); sĩ số trên thẻ lớp vẫn đếm theo backend
+  // Ẩn trẻ test của nhóm (họ tên bắt đầu bằng "[TEST]"); sĩ số trên thẻ lớp vẫn đếm theo backend.
+  // Sắp theo tên từ A đến Z trước khi lọc và phân trang
   const placements = useMemo(
-    () => placementsQuery.data?.filter((placement) => !isTestName(placement.fullName)),
+    () =>
+      placementsQuery.data
+        ?.filter((placement) => !isTestName(placement.fullName))
+        .sort((a, b) => compareVietnameseName(a.fullName, b.fullName)),
     [placementsQuery.data]
   );
 
