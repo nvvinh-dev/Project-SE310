@@ -21,6 +21,7 @@ import {
 import { toApiError } from "@/lib/axios";
 // Hàm chung đổi thời điểm Utc sang dd/MM/yyyy HH:mm giờ Việt Nam (ui-screens.md §4.4), không riêng cho số đo
 import { formatMeasurementDateTime } from "@/lib/datetime";
+import { isTestName } from "@/app/(admin)/admin/users/_lib/user-rules";
 import { useTeachers } from "./_lib/teachers-api";
 import { CreateTeacherModal } from "./_components/CreateTeacherModal";
 
@@ -45,7 +46,8 @@ export default function TeachersPage() {
   }, [notice]);
 
   const teachers = teachersQuery.data;
-  const allTeachers = teachers ?? [];
+  // Giáo viên [TEST] không hiện (chỉ ẩn trên giao diện, DB giữ nguyên)
+  const allTeachers = (teachers ?? []).filter((teacher) => !isTestName(teacher.fullName));
 
   // Giữ thứ tự backend trả về (theo họ tên). Danh sách ngắn lại sau khi tải lại thì không đứng ở trang đã
   // hết dữ liệu
