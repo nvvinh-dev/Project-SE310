@@ -24,6 +24,7 @@ import { toApiError } from "@/lib/axios";
 import { formatVietnamShortDate } from "@/lib/datetime";
 import { normalizeForSearch } from "@/lib/text";
 import type { ChildResponse, GuardianResponse } from "@/types/child";
+import { isTestName } from "@/app/(admin)/admin/users/_lib/user-rules";
 import { useChildren } from "./_lib/children-api";
 import { ChildFormModal } from "./_components/ChildFormModal";
 import { GuardiansModal } from "./_components/GuardiansModal";
@@ -78,7 +79,11 @@ export default function StudentsPage() {
   const filteredChildren = useMemo(() => {
     if (!children) return [];
     const keyword = normalizeForSearch(search);
-    return children.filter((child) => keyword === "" || normalizeForSearch(child.fullName).includes(keyword));
+    // Trẻ [TEST] không hiện (chỉ ẩn trên giao diện, DB giữ nguyên)
+    return children.filter(
+      (child) =>
+        !isTestName(child.fullName) && (keyword === "" || normalizeForSearch(child.fullName).includes(keyword)),
+    );
   }, [children, search]);
 
   const totalPages = Math.max(1, Math.ceil(filteredChildren.length / PAGE_SIZE));
