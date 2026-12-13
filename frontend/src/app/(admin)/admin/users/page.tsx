@@ -37,6 +37,7 @@ import { CreateUserModal, EditUserModal } from "./_components/UserFormModal";
 
 const PAGE_SIZE = 10;
 const TABLE_COLUMNS = 5;
+const TEST_ACCOUNT_PREFIX = "[TEST]";
 
 const ROLE_FILTER_OPTIONS = [
   { value: "", label: "Tất cả vai trò" },
@@ -94,7 +95,11 @@ export default function UsersPage() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const users = usersQuery.data;
+  // Ẩn tài khoản test của nhóm (họ tên bắt đầu bằng "[TEST]") khỏi danh sách
+  const users = useMemo(
+    () => usersQuery.data?.filter((user) => !user.fullName.trimStart().startsWith(TEST_ACCOUNT_PREFIX)),
+    [usersQuery.data]
+  );
 
   const filteredUsers = useMemo(() => {
     if (!users) return [];
