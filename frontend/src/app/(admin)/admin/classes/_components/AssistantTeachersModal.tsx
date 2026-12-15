@@ -14,10 +14,9 @@ import {
   Modal,
 } from "@/components";
 import { toApiError } from "@/lib/axios";
-import { normalizeForSearch } from "@/lib/text";
+import { isTestName, normalizeForSearch } from "@/lib/text";
 import type { ClassResponse } from "@/types/class";
 import { useUsers } from "../../users/_lib/users-api";
-import { isTestName } from "../../users/_lib/user-rules";
 import { useAssignAssistantTeachers, useClasses } from "../_lib/classes-api";
 
 interface AssistantTeachersFormValues {

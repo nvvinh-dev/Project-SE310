@@ -4,14 +4,6 @@ import type { Role } from "@/types/auth";
 // 5 vai trò cố định (D40 mục 1), lấy từ bảng tên tiếng Việt dùng chung để không khai báo lại lần nữa
 export const ROLES = Object.keys(ROLE_VIETNAMESE_LABELS) as Role[];
 
-// Tài khoản và trẻ test của nhóm có họ tên bắt đầu bằng "[TEST]". Các màn Admin ẩn chúng khỏi danh sách và
-// ô chọn; dữ liệu trong DB giữ nguyên
-const TEST_ACCOUNT_PREFIX = "[TEST]";
-
-export function isTestName(fullName: string): boolean {
-  return fullName.trimStart().startsWith(TEST_ACCOUNT_PREFIX);
-}
-
 export function isRole(value: string): value is Role {
   return (ROLES as string[]).includes(value);
 }

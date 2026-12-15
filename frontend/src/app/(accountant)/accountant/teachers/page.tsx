@@ -21,7 +21,7 @@ import {
 import { toApiError } from "@/lib/axios";
 // Hàm chung đổi thời điểm Utc sang dd/MM/yyyy HH:mm giờ Việt Nam (ui-screens.md §4.4), không riêng cho số đo
 import { formatMeasurementDateTime } from "@/lib/datetime";
-import { isTestName } from "@/app/(admin)/admin/users/_lib/user-rules";
+import { isTestName } from "@/lib/text";
 import { useTeachers } from "./_lib/teachers-api";
 import { CreateTeacherModal } from "./_components/CreateTeacherModal";
 

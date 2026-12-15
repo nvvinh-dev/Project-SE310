@@ -24,11 +24,10 @@ import {
 } from "@/components";
 import { toApiError } from "@/lib/axios";
 import { BATCH_MAX_ITEMS } from "@/lib/batch";
-import { normalizeForSearch } from "@/lib/text";
+import { compareVietnameseName, isTestName, normalizeForSearch } from "@/lib/text";
 import type { ClassPlacementResponse, ClassResponse } from "@/types/class";
-import { isTestName } from "../users/_lib/user-rules";
 import { useClassPlacements, useClasses } from "./_lib/classes-api";
-import { compareVietnameseName, formatDateOnly } from "./_lib/class-rules";
+import { formatDateOnly } from "./_lib/class-rules";
 import { PlacementClassBadge } from "./_components/ClassBadges";
 import { ClassCards } from "./_components/ClassCards";
 import { ArchiveClassDialog, ClassFormModal } from "./_components/ClassFormModal";

@@ -4,9 +4,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Icons } from "@/components";
 import { toApiError } from "@/lib/axios";
 import { formatVietnamShortDate } from "@/lib/datetime";
-import { normalizeForSearch } from "@/lib/text";
+import { compareVietnameseName, normalizeForSearch } from "@/lib/text";
 import type { SchoolChildResponse } from "@/types/health";
-import { compareVietnameseName } from "@/app/(admin)/admin/classes/_lib/class-rules";
 import { useSchoolChildren } from "../_lib/health-api";
 
 interface ChildSelectorProps {

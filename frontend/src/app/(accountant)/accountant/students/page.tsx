@@ -22,9 +22,8 @@ import {
 } from "@/components";
 import { toApiError } from "@/lib/axios";
 import { formatVietnamShortDate } from "@/lib/datetime";
-import { normalizeForSearch } from "@/lib/text";
+import { isTestName, normalizeForSearch } from "@/lib/text";
 import type { ChildResponse, GuardianResponse } from "@/types/child";
-import { isTestName } from "@/app/(admin)/admin/users/_lib/user-rules";
 import { useChildren } from "./_lib/children-api";
 import { ChildFormModal } from "./_components/ChildFormModal";
 import { GuardiansModal } from "./_components/GuardiansModal";

@@ -2,8 +2,8 @@
 
 import { Button, EmptyState, ErrorAlert, LoadingSpinner } from "@/components";
 import { toApiError } from "@/lib/axios";
+import { isTestName } from "@/lib/text";
 import type { ClassResponse, GradeLevelResponse } from "@/types/class";
-import { isTestName } from "../../users/_lib/user-rules";
 import { useClasses, useGradeLevels } from "../_lib/classes-api";
 import { formatAgeRange, formatCapacity, isBelowMinCapacity, isFull } from "../_lib/class-rules";
 import { BelowMinCapacityBadge, MissingBadge } from "./ClassBadges";

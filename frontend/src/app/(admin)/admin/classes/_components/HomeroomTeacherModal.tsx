@@ -12,9 +12,9 @@ import {
   Select,
 } from "@/components";
 import { toApiError } from "@/lib/axios";
+import { isTestName } from "@/lib/text";
 import type { ClassResponse } from "@/types/class";
 import { useUsers } from "../../users/_lib/users-api";
-import { isTestName } from "../../users/_lib/user-rules";
 import { useAssignHomeroomTeacher } from "../_lib/classes-api";
 import { formatAgeRange, teacherUserIdRules } from "../_lib/class-rules";
 import { MissingBadge } from "./ClassBadges";
