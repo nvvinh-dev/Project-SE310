@@ -14,7 +14,7 @@ import {
   Modal,
 } from "@/components";
 import { toApiError } from "@/lib/axios";
-import { normalizeForSearch } from "@/lib/text";
+import { isTestName, normalizeForSearch } from "@/lib/text";
 import type { ClassResponse } from "@/types/class";
 import { useUsers } from "../../users/_lib/users-api";
 import { useAssignAssistantTeachers, useClasses } from "../_lib/classes-api";
@@ -71,9 +71,11 @@ export function AssistantTeachersModal({ cls: openedClass, onClose, onSuccess }:
   const activeKeys = new Set(activeTeachers.map((teacher) => toKey(teacher.id)));
 
   // Kèm email để phân biệt hai giáo viên trùng họ tên. Giáo viên phụ hiện tại mà tài khoản không còn là
-  // Giáo viên đang hoạt động vẫn hiện ở cuối để Admin gỡ được; để nguyên thì backend trả 409
+  // Giáo viên đang hoạt động vẫn hiện ở cuối để Admin gỡ được; để nguyên thì backend trả 409.
+  // Tài khoản [TEST] không hiện; giáo viên phụ [TEST] đang có vẫn nằm trong lựa chọn (ẩn) nên lưu
+  // không gỡ họ khỏi lớp
   const options: TeacherOption[] = [
-    ...activeTeachers.map((teacher) => {
+    ...activeTeachers.filter((teacher) => !isTestName(teacher.fullName)).map((teacher) => {
       const isHomeroom = toKey(teacher.id) === homeroomKey;
       return {
         id: toKey(teacher.id),
@@ -83,7 +85,7 @@ export function AssistantTeachersModal({ cls: openedClass, onClose, onSuccess }:
       };
     }),
     ...cls.assistantTeachers
-      .filter((assistant) => !activeKeys.has(toKey(assistant.userId)))
+      .filter((assistant) => !activeKeys.has(toKey(assistant.userId)) && !isTestName(assistant.fullName))
       .map((assistant) => ({
         id: toKey(assistant.userId),
         fullName: assistant.fullName,

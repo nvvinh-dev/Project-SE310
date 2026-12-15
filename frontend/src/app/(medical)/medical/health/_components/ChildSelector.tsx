@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Icons } from "@/components";
 import { toApiError } from "@/lib/axios";
 import { formatVietnamShortDate } from "@/lib/datetime";
-import { normalizeForSearch } from "@/lib/text";
+import { compareVietnameseName, normalizeForSearch } from "@/lib/text";
 import type { SchoolChildResponse } from "@/types/health";
 import { useSchoolChildren } from "../_lib/health-api";
 
@@ -41,14 +41,14 @@ export function ChildSelector({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Lọc trẻ toàn trường theo họ tên ở client (D45 mục 3)
+  // Lọc trẻ toàn trường theo họ tên ở client (D45 mục 3), sắp theo tên từ A đến Z
   const filteredChildren = useMemo(() => {
     if (!children) return [];
     const normalized = normalizeForSearch(searchTerm);
-    if (!normalized) return children;
-    return children.filter((child) =>
-      normalizeForSearch(child.fullName).includes(normalized)
-    );
+    const matched = normalized
+      ? children.filter((child) => normalizeForSearch(child.fullName).includes(normalized))
+      : [...children];
+    return matched.sort((a, b) => compareVietnameseName(a.fullName, b.fullName));
   }, [children, searchTerm]);
 
   // Đặt lại activeIndex ngay trong lúc render theo mẫu React khi bộ lọc đổi

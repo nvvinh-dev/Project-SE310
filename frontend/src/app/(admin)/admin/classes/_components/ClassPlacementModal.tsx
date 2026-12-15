@@ -12,10 +12,13 @@ import {
   Select,
 } from "@/components";
 import { toApiError } from "@/lib/axios";
+import { getTodayVietnamDateString } from "@/lib/datetime";
 import type { ClassPlacementResponse, ClassResponse } from "@/types/class";
 import { useAssignClass, useClasses } from "../_lib/classes-api";
 import {
+  ageInMonths,
   classIdRules,
+  fitsAgeRange,
   formatAgeRange,
   formatCapacity,
   formatDateOnly,
@@ -34,8 +37,10 @@ interface AssignClassModalProps {
   onSuccess: (placement: ClassPlacementResponse) => void;
 }
 
-// Xếp trẻ chưa có lớp, hoặc chuyển trẻ sang lớp khác. Ô chọn hiện mọi lớp đang hoạt động, nhóm theo khối kèm khoảng tuổi; tuổi do
-// backend tính từ ngày sinh đã lưu, sai nhóm tuổi trả 400 và hiện nguyên message (BR-CLASS-03, AC-CLASS-03)
+// Xếp trẻ chưa có lớp, hoặc chuyển trẻ sang lớp khác. Ô chọn hiện mọi lớp đang hoạt động, nhóm theo khối kèm
+// khoảng tuổi. Frontend tính sẵn tháng tuổi của trẻ để chỉ ra khối hợp tuổi và khóa lớp không hợp tuổi, Admin
+// không phải tự tính; backend vẫn tự tính từ ngày sinh đã lưu, sai nhóm tuổi trả 400 và hiện nguyên message
+// (BR-CLASS-03, AC-CLASS-03)
 export function AssignClassModal({ placement, onClose, onSuccess }: AssignClassModalProps) {
   const classesQuery = useClasses();
   const assignClass = useAssignClass();
@@ -56,6 +61,8 @@ export function AssignClassModal({ placement, onClose, onSuccess }: AssignClassM
   // có thể đã cũ, backend là nơi quyết định và trả 409 (SCR-ADM-03 hành vi 5, AC-CLASS-10)
   const classGroups = groupByGradeLevel(classesQuery.data ?? []);
   const hasClasses = classGroups.length > 0;
+  const childAge = ageInMonths(placement.dateOfBirth, getTodayVietnamDateString());
+  const hasFittingClass = classGroups.some((group) => fitsAgeRange(childAge, group.classes[0]));
 
   const classOptionLabel = (cls: ClassResponse) => {
     const notes = [isFull(cls) ? "(đã đủ)" : "", cls.id === placement.classId ? "(hiện tại)" : ""]
@@ -112,7 +119,9 @@ export function AssignClassModal({ placement, onClose, onSuccess }: AssignClassM
             />
           )}
 
-          <ChildSummary placement={placement} />
+          <ChildSummary placement={placement} age={childAge} />
+
+          {!hasFittingClass && <NoFittingClassNotice age={childAge} />}
 
           <fieldset disabled={isPending} className="min-w-0">
             <Select
@@ -124,15 +133,22 @@ export function AssignClassModal({ placement, onClose, onSuccess }: AssignClassM
               error={errors.classId?.message}
               {...register("classId", classIdRules)}
             >
-              {classGroups.map((group) => (
-                <optgroup key={group.gradeLevel.id} label={`Khối ${group.gradeLevel.name} · ${formatAgeRange(group.classes[0])}`}>
-                  {group.classes.map((cls) => (
-                    <option key={cls.id} value={cls.id} disabled={cls.id === placement.classId}>
-                      {classOptionLabel(cls)}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
+              {classGroups.map((group) => {
+                // Khối không chứa tuổi của trẻ thì khóa cả nhóm: backend sẽ từ chối (BR-CLASS-03)
+                const fits = fitsAgeRange(childAge, group.classes[0]);
+                return (
+                  <optgroup
+                    key={group.gradeLevel.id}
+                    label={`Khối ${group.gradeLevel.name} · ${formatAgeRange(group.classes[0])} · ${fits ? "hợp tuổi" : "không hợp tuổi"}`}
+                  >
+                    {group.classes.map((cls) => (
+                      <option key={cls.id} value={cls.id} disabled={!fits || cls.id === placement.classId}>
+                        {classOptionLabel(cls)}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })}
             </Select>
           </fieldset>
 
@@ -157,12 +173,25 @@ export function AssignClassModal({ placement, onClose, onSuccess }: AssignClassM
   );
 }
 
-function ChildSummary({ placement }: { placement: ClassPlacementResponse }) {
+// Không khối nào chứa tuổi của trẻ: mọi lớp đều bị khóa, nói rõ lý do và cách gỡ
+function NoFittingClassNotice({ age }: { age: number }) {
+  return (
+    <p role="status" className="rounded-2xl bg-amber-100 px-4 py-3 text-sm text-amber-800">
+      Chưa có lớp nào thuộc khối hợp với tuổi của trẻ ({age} tháng). Hãy tạo lớp ở khối phù hợp, hoặc nhờ Kế toán
+      kiểm tra lại ngày sinh trong hồ sơ trẻ.
+    </p>
+  );
+}
+
+function ChildSummary({ placement, age }: { placement: ClassPlacementResponse; age: number }) {
   return (
     <div className="rounded-2xl border border-slate-200/90 bg-surface-container-lowest p-4 space-y-2">
       <div>
         <p className="font-semibold text-on-surface break-words">{placement.fullName}</p>
-        <p className="text-xs text-on-surface-variant">Ngày sinh {formatDateOnly(placement.dateOfBirth)}</p>
+        <p className="text-xs text-on-surface-variant">
+          Ngày sinh {formatDateOnly(placement.dateOfBirth)} ·{" "}
+          <strong className="text-on-surface">{age} tháng tuổi</strong>
+        </p>
       </div>
       <div className="flex items-center gap-2 text-xs text-on-surface-variant">
         <span>Lớp hiện tại:</span>

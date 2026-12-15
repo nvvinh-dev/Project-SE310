@@ -24,7 +24,7 @@ import {
 import { ROLE_VIETNAMESE_LABELS } from "@/components/DashboardLayout";
 import { useAuth } from "@/context/AuthContext";
 import { toApiError } from "@/lib/axios";
-import { normalizeForSearch } from "@/lib/text";
+import { isTestName, normalizeForSearch } from "@/lib/text";
 import type { Role } from "@/types/auth";
 import type { UserResponse } from "@/types/user";
 import { useUsers } from "./_lib/users-api";
@@ -94,7 +94,11 @@ export default function UsersPage() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const users = usersQuery.data;
+  // Ẩn tài khoản test của nhóm (họ tên bắt đầu bằng "[TEST]") khỏi danh sách
+  const users = useMemo(
+    () => usersQuery.data?.filter((user) => !isTestName(user.fullName)),
+    [usersQuery.data]
+  );
 
   const filteredUsers = useMemo(() => {
     if (!users) return [];

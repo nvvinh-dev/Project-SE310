@@ -24,7 +24,7 @@ import {
 } from "@/components";
 import { toApiError } from "@/lib/axios";
 import { BATCH_MAX_ITEMS } from "@/lib/batch";
-import { normalizeForSearch } from "@/lib/text";
+import { compareVietnameseName, isTestName, normalizeForSearch } from "@/lib/text";
 import type { ClassPlacementResponse, ClassResponse } from "@/types/class";
 import { useClassPlacements, useClasses } from "./_lib/classes-api";
 import { formatDateOnly } from "./_lib/class-rules";
@@ -93,7 +93,15 @@ export default function ClassesPage() {
     ...(classesQuery.data ?? []).map((cls) => ({ value: cls.id, label: cls.name })),
   ];
 
-  const placements = placementsQuery.data;
+  // Ẩn trẻ test của nhóm (họ tên bắt đầu bằng "[TEST]"); sĩ số trên thẻ lớp vẫn đếm theo backend.
+  // Sắp theo tên từ A đến Z trước khi lọc và phân trang
+  const placements = useMemo(
+    () =>
+      placementsQuery.data
+        ?.filter((placement) => !isTestName(placement.fullName))
+        .sort((a, b) => compareVietnameseName(a.fullName, b.fullName)),
+    [placementsQuery.data]
+  );
 
   // Trẻ đã chọn để xếp nhiều trẻ vào một lớp (D39 mục 21). Giữ qua đổi trang và đổi bộ lọc. Trẻ không còn
   // trong danh sách sau khi tải lại thì tự rời lựa chọn, vì lựa chọn luôn lấy lại từ danh sách hiện có

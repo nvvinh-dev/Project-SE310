@@ -13,9 +13,18 @@ import {
   Select,
 } from "@/components";
 import { toApiError } from "@/lib/axios";
+import { getTodayVietnamDateString } from "@/lib/datetime";
 import type { ClassPlacementResponse, ClassResponse } from "@/types/class";
 import { useAssignClassBatch, useClassPlacements, useClasses } from "../_lib/classes-api";
-import { classIdRules, formatAgeRange, formatCapacity, groupByGradeLevel, isFull } from "../_lib/class-rules";
+import {
+  ageInMonths,
+  classIdRules,
+  fitsAgeRange,
+  formatAgeRange,
+  formatCapacity,
+  groupByGradeLevel,
+  isFull,
+} from "../_lib/class-rules";
 import { PlacementClassBadge } from "./ClassBadges";
 
 interface BatchAssignClassFormValues {
@@ -64,6 +73,14 @@ export function BatchAssignClassModal({ childIds, onClose, onSuccess }: BatchAss
   const classes = classesQuery.data ?? [];
   const classGroups = groupByGradeLevel(classes);
   const hasClasses = classGroups.length > 0;
+
+  // Frontend tính sẵn tháng tuổi từng trẻ để chỉ lớp nhận được cả nhóm: khối có trẻ không hợp tuổi thì khóa,
+  // vì backend sẽ từ chối cả lô (BR-CLASS-03, D39 mục 21). Backend vẫn tự tính và quyết định
+  const today = getTodayVietnamDateString();
+  const ages = new Map(placements.map((placement) => [placement.childId, ageInMonths(placement.dateOfBirth, today)]));
+  const unfitCount = (cls: ClassResponse) =>
+    placements.filter((placement) => !fitsAgeRange(ages.get(placement.childId) ?? 0, cls)).length;
+  const hasClassForAll = classGroups.some((group) => unfitCount(group.classes[0]) === 0);
 
   // Lớp đang chọn vừa bị lưu trữ (409) thì rời danh sách lớp khi tải lại: đưa ô chọn về "Chọn lớp" thay vì
   // để trống
@@ -182,7 +199,13 @@ export function BatchAssignClassModal({ childIds, onClose, onSuccess }: BatchAss
             />
           )}
 
-          <SelectedChildren placements={placements} />
+          <SelectedChildren placements={placements} ages={ages} />
+
+          {!hasClassForAll && (
+            <p role="status" className="rounded-2xl bg-amber-100 px-4 py-3 text-sm text-amber-800">
+              Không có khối nào chứa tuổi của tất cả trẻ đã chọn. Hãy bỏ bớt trẻ khác khối tuổi rồi xếp từng nhóm.
+            </p>
+          )}
 
           <Select
             label="Lớp"
@@ -193,18 +216,23 @@ export function BatchAssignClassModal({ childIds, onClose, onSuccess }: BatchAss
             error={errors.classId?.message}
             {...register("classId", classIdRules)}
           >
-            {classGroups.map((group) => (
-              <optgroup
-                key={group.gradeLevel.id}
-                label={`Khối ${group.gradeLevel.name} · ${formatAgeRange(group.classes[0])}`}
-              >
-                {group.classes.map((cls) => (
-                  <option key={cls.id} value={cls.id}>
-                    {classOptionLabel(cls)}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
+            {classGroups.map((group) => {
+              const unfit = unfitCount(group.classes[0]);
+              return (
+                <optgroup
+                  key={group.gradeLevel.id}
+                  label={`Khối ${group.gradeLevel.name} · ${formatAgeRange(group.classes[0])} · ${
+                    unfit === 0 ? "hợp tuổi cả nhóm" : `${unfit} trẻ không hợp tuổi`
+                  }`}
+                >
+                  {group.classes.map((cls) => (
+                    <option key={cls.id} value={cls.id} disabled={unfit > 0}>
+                      {classOptionLabel(cls)}
+                    </option>
+                  ))}
+                </optgroup>
+              );
+            })}
           </Select>
 
           <div className="flex items-center gap-3 pt-2">
@@ -221,15 +249,18 @@ export function BatchAssignClassModal({ childIds, onClose, onSuccess }: BatchAss
   );
 }
 
-// Họ tên và lớp hiện tại của trẻ đã chọn, cuộn trong khung khi chọn nhiều
-function SelectedChildren({ placements }: { placements: ClassPlacementResponse[] }) {
+// Họ tên, tháng tuổi và lớp hiện tại của trẻ đã chọn, cuộn trong khung khi chọn nhiều
+function SelectedChildren({ placements, ages }: { placements: ClassPlacementResponse[]; ages: Map<string, number> }) {
   return (
     <div className="rounded-2xl border border-slate-200/90 bg-surface-container-lowest p-4 space-y-2">
       <p className="text-xs font-semibold text-on-surface-variant">Trẻ đã chọn ({placements.length})</p>
       <ul className="max-h-48 overflow-y-auto divide-y divide-slate-100">
         {placements.map((placement) => (
           <li key={placement.childId} className="flex items-center justify-between gap-3 py-2">
-            <span className="text-sm font-semibold text-on-surface break-words min-w-0">{placement.fullName}</span>
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-on-surface break-words">{placement.fullName}</span>
+              <span className="block text-xs text-on-surface-variant">{ages.get(placement.childId)} tháng tuổi</span>
+            </span>
             <PlacementClassBadge name={placement.className} />
           </li>
         ))}

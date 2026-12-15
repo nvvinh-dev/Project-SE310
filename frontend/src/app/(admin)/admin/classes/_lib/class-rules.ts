@@ -98,6 +98,25 @@ export function isFull({ maxCapacity, childCount }: ClassResponse): boolean {
   return maxCapacity !== null && childCount >= maxCapacity;
 }
 
+// Số tháng tuổi tròn, tính y như ClassAgeRules.AgeInMonths của backend: đủ thêm một tháng vào ngày trùng
+// ngày sinh; tháng không có ngày đó (sinh ngày 31, sinh 29/2) thì đủ vào ngày cuối tháng. Hai ngày đều
+// dạng yyyy-MM-dd; "hôm nay" là ngày theo giờ Việt Nam. Chỉ để gợi ý lớp, backend vẫn tự tính và quyết
+// định (BR-CLASS-03)
+export function ageInMonths(dateOfBirth: string, today: string): number {
+  const [birthYear, birthMonth, birthDay] = dateOfBirth.split("-").map(Number);
+  const [year, month, day] = today.split("-").map(Number);
+  const months = (year - birthYear) * 12 + month - birthMonth;
+  // Ngày sinh cộng months tháng rơi vào đúng tháng của hôm nay; kẹp về ngày cuối tháng như
+  // DateOnly.AddMonths. Ngày 0 của tháng sau là ngày cuối tháng này (tháng của Date tính từ 0)
+  const lastDayOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return Math.min(birthDay, lastDayOfMonth) > day ? months - 1 : months;
+}
+
+// Khoảng tuổi nửa mở [min, max): trẻ đúng 48 tháng vào khối Chồi, không vào khối Mầm (D39 mục 3)
+export function fitsAgeRange(age: number, { minAgeMonths, maxAgeMonths }: ClassResponse): boolean {
+  return age >= minAgeMonths && age < maxAgeMonths;
+}
+
 // Gom lớp theo khối, giữ thứ tự backend trả (GET /api/classes xếp theo khối rồi theo tên). Dùng cho ô chọn
 // lớp; khối chưa có lớp thì không có nhóm
 export function groupByGradeLevel(

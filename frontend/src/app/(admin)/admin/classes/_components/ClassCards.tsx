@@ -2,6 +2,7 @@
 
 import { Button, EmptyState, ErrorAlert, LoadingSpinner } from "@/components";
 import { toApiError } from "@/lib/axios";
+import { isTestName } from "@/lib/text";
 import type { ClassResponse, GradeLevelResponse } from "@/types/class";
 import { useClasses, useGradeLevels } from "../_lib/classes-api";
 import { formatAgeRange, formatCapacity, isBelowMinCapacity, isFull } from "../_lib/class-rules";
@@ -104,7 +105,9 @@ function ClassCard({
   onRemoveTeacher,
   onEditAssistants,
 }: { cls: ClassResponse } & ClassCardsProps) {
-  const teacher = cls.homeroomTeacher;
+  // Giáo viên là tài khoản [TEST] thì hiện như chưa có (chỉ ẩn trên giao diện, DB giữ nguyên)
+  const teacher = cls.homeroomTeacher && !isTestName(cls.homeroomTeacher.fullName) ? cls.homeroomTeacher : null;
+  const assistants = cls.assistantTeachers.filter((assistant) => !isTestName(assistant.fullName));
   // Lưu trữ chỉ bật khi lớp không còn trẻ (SCR-ADM-03 hành vi 10, BR-CLASS-05)
   const hasChildren = cls.childCount > 0;
 
@@ -131,9 +134,9 @@ function ClassCard({
       {/* Theo thứ tự backend trả (SCR-ADM-03 vùng 1) */}
       <div className="space-y-1">
         <p className="text-xs text-on-surface-variant">Giáo viên phụ</p>
-        {cls.assistantTeachers.length > 0 ? (
+        {assistants.length > 0 ? (
           <ul className="space-y-0.5">
-            {cls.assistantTeachers.map((assistant) => (
+            {assistants.map((assistant) => (
               <li key={assistant.userId} className="text-sm font-semibold text-on-surface break-words">
                 {assistant.fullName}
               </li>
