@@ -1,5 +1,6 @@
-import UnderConstruction from "@/components/UnderConstruction";
+import { redirect } from "next/navigation";
 
+// SCR-PAR-01 không có nội dung riêng: chuyển tới màn đầu menu như Admin, Giáo viên, Y tế (ui-screens.md §11 mục 1)
 export default function ParentRoot() {
-  return <UnderConstruction pageTitle="Tổng quan" />;
+  redirect("/parent/attendance");
 }
