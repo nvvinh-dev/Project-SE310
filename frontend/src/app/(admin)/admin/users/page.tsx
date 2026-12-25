@@ -9,6 +9,7 @@ import {
   Icons,
   Input,
   LoadingSpinner,
+  NoticeBanner,
   Pagination,
   Select,
   Table,
@@ -27,8 +28,8 @@ import { toApiError } from "@/lib/axios";
 import { isTestName, normalizeForSearch } from "@/lib/text";
 import type { Role } from "@/types/auth";
 import type { UserResponse } from "@/types/user";
-import { useUsers } from "./_lib/users-api";
-import { ROLES } from "./_lib/user-rules";
+import { useResendInvitation, useUsers } from "./_lib/users-api";
+import { accountStatus, isSelfManaged, ROLES } from "./_lib/user-rules";
 import { AccountStatusDialog } from "./_components/AccountStatusDialog";
 import { ChangeRoleModal, ConfirmChangeRoleDialog } from "./_components/ChangeRoleModal";
 import { ConfirmResetPasswordDialog, ResetPasswordModal } from "./_components/ResetPasswordModal";
@@ -46,13 +47,14 @@ const ROLE_FILTER_OPTIONS = [
 const STATUS_FILTER_OPTIONS = [
   { value: "", label: "Tất cả trạng thái" },
   { value: "active", label: "Đang hoạt động" },
+  { value: "pending", label: "Chờ kích hoạt" },
   { value: "inactive", label: "Đã vô hiệu hóa" },
 ];
 
 interface FilterValues {
   search: string;
   role: Role | "";
-  status: "" | "active" | "inactive";
+  status: "" | ReturnType<typeof accountStatus>;
 }
 
 const EMPTY_FILTERS: FilterValues = { search: "", role: "", status: "" };
@@ -71,6 +73,23 @@ type DialogState =
 export default function UsersPage() {
   const { user: currentUser } = useAuth();
   const usersQuery = useUsers();
+  const resend = useResendInvitation();
+  const [waits, setWaits] = useState<Record<string, number>>({});
+  const waiting = Object.keys(waits).length > 0;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => {
+      setWaits((current) => Object.fromEntries(
+        Object.entries(current).filter(([, seconds]) => seconds > 1).map(([id, seconds]) => [id, seconds - 1])
+      ));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [waiting]);
+
+  function waitForResend(id: string) {
+    setWaits((current) => ({ ...current, [id]: 60 }));
+  }
+
   const [dialog, setDialog] = useState<DialogState>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -110,7 +129,7 @@ export default function UsersPage() {
           normalizeForSearch(user.fullName).includes(keyword) ||
           normalizeForSearch(user.email).includes(keyword)) &&
         (roleFilter === "" || user.role === roleFilter) &&
-        (statusFilter === "" || user.isActive === (statusFilter === "active"))
+        (statusFilter === "" || accountStatus(user) === statusFilter)
     );
   }, [users, search, roleFilter, statusFilter]);
 
@@ -130,6 +149,21 @@ export default function UsersPage() {
   };
 
   const actions: UserActionHandlers = {
+    waits,
+    sendingId: resend.isPending ? resend.variables : undefined,
+    onResend: (user) => {
+      if (resend.isPending || waits[user.id]) return;
+      setNotice(null);
+      resend.mutate(user.id, {
+        onSuccess: () => {
+          waitForResend(user.id);
+          setNotice(`Đã gửi lại lời mời tới ${user.email}.`);
+        },
+        onError: (error) => {
+          if (toApiError(error).status === 429) waitForResend(user.id);
+        },
+      });
+    },
     onEdit: (user) => setDialog({ type: "edit", user }),
     onChangeRole: (user) => setDialog({ type: "changeRole", user }),
     onResetPassword: (user) => setDialog({ type: "resetPassword", user }),
@@ -153,14 +187,17 @@ export default function UsersPage() {
         <div className="space-y-1">
           <h1 className="text-2xl font-bold text-on-surface">Tài khoản và vai trò</h1>
           <p className="text-sm text-on-surface-variant">
-            Tạo tài khoản, sửa thông tin, đổi vai trò, đặt lại mật khẩu và vô hiệu hóa tài khoản người dùng.
+            Mời phụ huynh, tạo tài khoản nhân sự và quản lý quyền truy cập.
           </p>
         </div>
-        <Button onClick={() => setDialog({ type: "create" })} className="self-start sm:self-auto shrink-0">
+        <Button onClick={() => setDialog({ type: "create" })} className="min-h-11 self-start sm:self-auto shrink-0">
           Thêm tài khoản
         </Button>
       </div>
 
+      {resend.error && (
+        <NoticeBanner role="alert" message={toApiError(resend.error).message} onClose={resend.reset} />
+      )}
       {notice && (
         <div
           role="status"
@@ -170,7 +207,7 @@ export default function UsersPage() {
             <span className="text-primary shrink-0">
               <Icons.Check />
             </span>
-            <p className="text-sm font-semibold text-on-surface">{notice}</p>
+            <p className="text-sm font-semibold text-on-surface wrap-anywhere">{notice}</p>
           </div>
           <button
             type="button"
@@ -248,7 +285,7 @@ export default function UsersPage() {
                       <RoleBadge role={user.role} />
                     </TableCell>
                     <TableCell>
-                      <StatusBadge isActive={user.isActive} />
+                      <StatusBadge user={user} />
                     </TableCell>
                     <TableCell>
                       <UserActions
@@ -288,7 +325,7 @@ export default function UsersPage() {
                   <UserIdentity user={user} isCurrentUser={isCurrentUser(user)} />
                   <div className="flex flex-wrap items-center gap-2">
                     <RoleBadge role={user.role} />
-                    <StatusBadge isActive={user.isActive} />
+                    <StatusBadge user={user} />
                   </div>
                   <UserActions
                     user={user}
@@ -316,7 +353,12 @@ export default function UsersPage() {
       {dialog?.type === "create" && (
         <CreateUserModal
           onClose={closeDialog}
-          onSuccess={(user) => finish(`Đã tạo tài khoản cho ${user.fullName}.`)}
+          onSuccess={(user) => {
+            if (user.pendingActivation) waitForResend(user.id);
+            finish(user.pendingActivation
+              ? `Đã gửi lời mời kích hoạt tới ${user.email}.`
+              : `Đã tạo tài khoản cho ${user.fullName}.`);
+          }}
         />
       )}
 
@@ -341,9 +383,10 @@ export default function UsersPage() {
           user={dialog.user}
           role={dialog.role}
           onClose={closeDialog}
-          onSuccess={(user) =>
-            finish(`Đã đổi vai trò của ${user.fullName} sang ${ROLE_VIETNAMESE_LABELS[user.role]}.`)
-          }
+          onSuccess={(user) => {
+            if (user.isActive && user.pendingActivation) waitForResend(user.id);
+            finish(`Đã đổi vai trò của ${user.fullName} sang ${ROLE_VIETNAMESE_LABELS[user.role]}.`);
+          }}
         />
       )}
 
@@ -373,7 +416,7 @@ export default function UsersPage() {
           onSuccess={(user) =>
             finish(
               user.isActive
-                ? `Đã mở lại tài khoản ${user.fullName}.`
+                ? `Đã mở lại tài khoản ${user.fullName}.${user.pendingActivation ? " Tài khoản vẫn chờ kích hoạt." : ""}`
                 : `Đã vô hiệu hóa tài khoản ${user.fullName}.`
             )
           }
@@ -413,6 +456,9 @@ function UserIdentity({
 }
 
 interface UserActionHandlers {
+  waits: Record<string, number>;
+  sendingId?: string;
+  onResend: (user: UserResponse) => void;
   onEdit: (user: UserResponse) => void;
   onChangeRole: (user: UserResponse) => void;
   onResetPassword: (user: UserResponse) => void;
@@ -432,18 +478,35 @@ function UserActions({
   className?: string;
 }) {
   return (
-    <div className={`flex flex-wrap items-center gap-1.5 ${className}`}>
+    <div
+      role="group"
+      aria-label={`Thao tác với ${user.fullName}`}
+      className={`flex flex-wrap items-center gap-2 max-sm:[&>button]:min-h-11 ${className}`}
+    >
       <Button size="sm" variant="outline" onClick={() => handlers.onEdit(user)}>
         Sửa
       </Button>
-      {!isCurrentUser && (
+      {!isCurrentUser && !user.pendingActivation && (
         <Button size="sm" variant="outline" onClick={() => handlers.onChangeRole(user)}>
           Đổi vai trò
         </Button>
       )}
-      <Button size="sm" variant="outline" onClick={() => handlers.onResetPassword(user)}>
-        Đặt lại mật khẩu
-      </Button>
+      {accountStatus(user) === "pending" && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => handlers.onResend(user)}
+          isLoading={handlers.sendingId === user.id}
+          disabled={!!handlers.sendingId || !!handlers.waits[user.id]}
+        >
+          {handlers.waits[user.id] ? `Gửi lại sau ${handlers.waits[user.id]}s` : "Gửi lại lời mời"}
+        </Button>
+      )}
+      {!isSelfManaged(user) && (
+        <Button size="sm" variant="outline" onClick={() => handlers.onResetPassword(user)}>
+          Đặt lại mật khẩu
+        </Button>
+      )}
       {!isCurrentUser &&
         (user.isActive ? (
           <Button

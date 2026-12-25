@@ -82,6 +82,7 @@ export class ApiError extends Error {
 }
 
 export function toApiError(error: unknown): ApiError {
+  if (error instanceof ApiError) return error;
   if (axios.isAxiosError(error)) {
     const data = error.response?.data as ApiResponse<unknown> | undefined;
     const message = data?.message ?? "Đã xảy ra lỗi, vui lòng thử lại.";

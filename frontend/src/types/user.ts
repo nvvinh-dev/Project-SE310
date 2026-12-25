@@ -7,17 +7,20 @@ export interface UserResponse {
   email: string;
   role: Role;
   isActive: boolean;
+  selfManaged: boolean;
+  pendingActivation: boolean;
 }
 
 // Vai trò bắt buộc chọn tường minh, không có giá trị mặc định (D43 mục 5)
-export interface CreateUserRequest {
+export type CreateUserRequest = {
   fullName: string;
   email: string;
-  password: string;
-  role: Role;
-}
+} & (
+  | { role: "Parent"; password?: never }
+  | { role: Exclude<Role, "Parent">; password: string }
+);
 
-// Sửa tài khoản chỉ đổi họ tên và email (D39 mục 7)
+// Với tài khoản tự quản, giữ nguyên email đã lưu (BR-AUTH-08).
 export interface UpdateUserRequest {
   fullName: string;
   email: string;

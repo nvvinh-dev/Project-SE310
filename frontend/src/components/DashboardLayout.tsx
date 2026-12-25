@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import type { Role } from "@/types/auth";
 import { Icons } from "./Icons";
+import { AccountSettings } from "./auth/AccountSettings";
 
 export interface NavItem {
   label: string;
@@ -158,7 +159,7 @@ export default function DashboardLayout({
               <Icons.Menu />
             </button>
 
-            <div className="hidden sm:flex items-center gap-1.5 text-sm font-medium text-on-surface-variant">
+            <div className={`hidden ${user?.selfManaged ? "xl:flex" : "sm:flex"} items-center gap-1.5 text-sm font-medium text-on-surface-variant`}>
               <span className="text-primary font-semibold">Dashboard</span>
               <span className="text-slate-400">/</span>
               <span className="text-on-surface">{portalName}</span>
@@ -167,22 +168,23 @@ export default function DashboardLayout({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 lg:gap-6">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-surface-container-low text-primary flex items-center justify-center font-bold">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3 lg:gap-5">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className={`${user?.selfManaged ? "hidden sm:flex" : "flex"} shrink-0 w-8 h-8 rounded-full bg-surface-container-low text-primary items-center justify-center font-bold`}>
                 {avatarLetter}
               </div>
-              <div className="flex flex-col text-left">
-                <span className="text-sm text-on-surface font-semibold leading-tight">
+              <div className="flex min-w-0 flex-col text-left">
+                <span className="truncate text-sm text-on-surface font-semibold leading-tight">
                   {user?.fullName}
                 </span>
-                <span className="text-xs text-primary font-medium leading-tight">
+                <span className="truncate text-xs text-primary font-medium leading-tight">
                   {roleVietnamese}
                 </span>
               </div>
             </div>
 
             <div className="h-6 w-px bg-slate-200 hidden sm:block"></div>
+            {user?.selfManaged && <AccountSettings />}
 
             <button
               onClick={() => void logout()}
