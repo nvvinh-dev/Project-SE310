@@ -153,6 +153,12 @@ public class UsersController : ControllerBase
             UserOutcome.LastActiveAdminDemotion => Conflict(ApiResponse<UserResponse>.Fail(
                 "Không thể đổi vai trò của Admin đang hoạt động cuối cùng. Hệ thống phải luôn còn ít nhất một Admin.")),
             UserOutcome.AlreadyHasRole => Conflict(ApiResponse<UserResponse>.Fail("Tài khoản này đã có vai trò này.")),
+            UserOutcome.PendingActivation => Conflict(ApiResponse<UserResponse>.Fail(
+                "Tài khoản đang chờ kích hoạt nên chưa đổi được vai trò.")),
+            UserOutcome.SelfManagedEmail => Conflict(ApiResponse<UserResponse>.Fail(
+                "Chỉ chủ tài khoản mới đổi được email của tài khoản này.")),
+            UserOutcome.SelfManagedPassword => Conflict(ApiResponse<UserResponse>.Fail(
+                "Chỉ chủ tài khoản mới đặt được mật khẩu của tài khoản này.")),
             _ => throw new InvalidOperationException($"Kết quả thao tác tài khoản không xử lý: {result.Outcome}")
         };
     }

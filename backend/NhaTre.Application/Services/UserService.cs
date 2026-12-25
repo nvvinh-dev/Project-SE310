@@ -40,15 +40,17 @@ public class UserService : IUserService
         if (await _userRepository.IsEmailTakenAsync(email))
             return new UserResult(UserOutcome.EmailTaken);
 
-        // D20: hash ngay khi nhận, không lưu mật khẩu thô
+        // D20: Phụ huynh tạo ở trạng thái chờ, không có mật khẩu. Nhân sự: hash ngay khi nhận, không lưu bản thô
+        var selfManaged = request.Role == Roles.Parent;
         var user = new User
         {
             Id = Guid.NewGuid(),
             RoleId = Roles.ToRoleId(request.Role),
             FullName = request.FullName.Trim(),
             LoginIdentifier = email,
-            CredentialReference = _passwordHasher.Hash(request.Password),
+            CredentialReference = selfManaged ? null : _passwordHasher.Hash(request.Password!),
             IsActive = true,
+            SelfManaged = selfManaged,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -68,11 +70,17 @@ public class UserService : IUserService
         var fullName = request.FullName.Trim();
         var email = NormalizeEmail(request.Email);
 
+        // D20: Admin không đổi email thay chủ tài khoản tự quản, kể cả sau khi đổi vai trò. Gửi lại đúng email
+        // đang lưu thì được: đó là cách form sửa họ tên gửi lên
+        if (user.SelfManaged && email != user.LoginIdentifier)
+            return new UserResult(UserOutcome.SelfManagedEmail);
+
         if (await _userRepository.IsEmailTakenAsync(email, exceptUserId: id))
             return new UserResult(UserOutcome.EmailTaken);
 
-        if (!await _userRepository.UpdateProfileAsync(id, fullName, email))
-            return new UserResult(UserOutcome.EmailTaken);
+        var outcome = await _userRepository.UpdateProfileAsync(id, fullName, email);
+        if (outcome != UserOutcome.Success)
+            return new UserResult(outcome);
 
         return new UserResult(UserOutcome.Success, ToResponse(user) with { FullName = fullName, Email = email });
     }
@@ -105,6 +113,7 @@ public class UserService : IUserService
         return new UserResult(UserOutcome.Success, ToResponse(user) with { IsActive = false });
     }
 
+    // Chỉ gỡ khóa. Tài khoản đang chờ kích hoạt thì mở lại vẫn chờ (D20)
     public async Task<UserResult> ActivateUserAsync(Guid id, Guid actorUserId)
     {
         var user = await _userRepository.FindByIdAsync(id);
@@ -128,7 +137,7 @@ public class UserService : IUserService
         return new UserResult(UserOutcome.Success, ToResponse(user) with { IsActive = true });
     }
 
-    // Đặt lại được cả tài khoản đang bị vô hiệu hóa; trạng thái giữ nguyên
+    // Chỉ cho nhân sự chưa tự quản (D20). Đặt lại được cả tài khoản đang bị vô hiệu hóa; trạng thái giữ nguyên
     public async Task<UserResult> ResetPasswordAsync(Guid id, ResetPasswordRequest request, Guid actorUserId)
     {
         var user = await _userRepository.FindByIdAsync(id);
@@ -136,7 +145,11 @@ public class UserService : IUserService
         if (user is null)
             return new UserResult(UserOutcome.UserNotFound);
 
-        await _userRepository.ResetPasswordAsync(id, _passwordHasher.Hash(request.NewPassword));
+        // UPDATE cũng xét self_managed: tài khoản vừa chuyển sang Phụ huynh giữa lúc đọc và lúc ghi thì không
+        // dòng nào khớp
+        if (user.SelfManaged
+            || !await _userRepository.ResetPasswordAsync(id, _passwordHasher.Hash(request.NewPassword)))
+            return new UserResult(UserOutcome.SelfManagedPassword);
 
         // D50: sự kiện này không có detail; không bao giờ ghi mật khẩu hay hash
         await _securityEventService.RecordAsync(
@@ -159,7 +172,8 @@ public class UserService : IUserService
         if (user is null)
             return new UserResult(UserOutcome.UserNotFound);
 
-        // Trùng vai trò hay là Admin đang hoạt động cuối cùng do repository xét khi đã khóa các Admin
+        // Trùng vai trò, đang chờ kích hoạt hay là Admin đang hoạt động cuối cùng do repository xét khi đã khóa
+        // các Admin
         var outcome = await _userRepository.ChangeRoleAsync(id, Roles.ToRoleId(request.Role));
 
         if (outcome != UserOutcome.Success)
@@ -174,12 +188,21 @@ public class UserService : IUserService
             targetUserId: id,
             detail: request.Role);
 
-        return new UserResult(UserOutcome.Success, ToResponse(user) with { Role = request.Role });
+        // Đọc lại thay vì sửa bản cũ: chuyển sang Phụ huynh lần đầu còn đổi cả chế độ tự quản và trạng thái chờ
+        var updated = await _userRepository.FindByIdAsync(id);
+        return new UserResult(UserOutcome.Success, ToResponse(updated!));
     }
 
     // D20: email là login_identifier, chuẩn hóa trước khi lưu và trước khi so trùng
     private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
 
     private static UserResponse ToResponse(User user)
-        => new(user.Id, user.FullName, user.LoginIdentifier, Roles.FromRoleId(user.RoleId), user.IsActive);
+        => new(
+            user.Id,
+            user.FullName,
+            user.LoginIdentifier,
+            Roles.FromRoleId(user.RoleId),
+            user.IsActive,
+            user.SelfManaged,
+            user.PendingActivation);
 }

@@ -13,7 +13,10 @@ public enum UserOutcome
     AlreadyActive,
     SelfRoleChange,
     LastActiveAdminDemotion,
-    AlreadyHasRole
+    AlreadyHasRole,
+    PendingActivation,   // đổi vai trò khi đang chờ kích hoạt
+    SelfManagedEmail,    // Admin đổi email của tài khoản tự quản
+    SelfManagedPassword  // Admin đặt lại mật khẩu của tài khoản tự quản
 }
 
 public record UserResult(UserOutcome Outcome, UserResponse? User = null);

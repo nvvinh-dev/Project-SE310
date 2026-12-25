@@ -36,7 +36,9 @@ public class AuthService : IAuthService
             return null;
         }
 
-        if (!_passwordHasher.Verify(user.CredentialReference, request.Password))
+        // D20: chờ kích hoạt thì chưa có mật khẩu để so. Trả cùng kết quả với email lạ, không báo riêng
+        if (user.CredentialReference is null
+            || !_passwordHasher.Verify(user.CredentialReference, request.Password))
         {
             await RecordLoginFailedAsync(normalizedEmail, user.Id);
             return null;
