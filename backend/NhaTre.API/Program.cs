@@ -228,6 +228,15 @@ builder.Services.AddSingleton<IOtpSendLimiter, OtpSendLimiter>(); // D54: giữ 
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<IOtpChallengeRepository, OtpChallengeRepository>();
 builder.Services.AddScoped<IOtpDeliveryService, OtpDeliveryService>();
+builder.Services.AddScoped<IAccountSelfService, AccountSelfService>();
+builder.Services.AddSingleton<PasswordResetQueue>();
+builder.Services.AddSingleton<IPasswordResetQueue>(provider => provider.GetRequiredService<PasswordResetQueue>());
+builder.Services.AddHostedService<PasswordResetWorker>();
+builder.Services.AddScoped<IValidator<SetPasswordWithOtpRequest>, SetPasswordWithOtpRequestValidator>();
+builder.Services.AddScoped<IValidator<ForgotPasswordRequest>, ForgotPasswordRequestValidator>();
+builder.Services.AddScoped<IValidator<ChangePasswordRequest>, ChangePasswordRequestValidator>();
+builder.Services.AddScoped<IValidator<EmailChangeRequest>, EmailChangeRequestValidator>();
+builder.Services.AddScoped<IValidator<ConfirmEmailChangeRequest>, ConfirmEmailChangeRequestValidator>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IValidator<CreateUserRequest>, CreateUserRequestValidator>();

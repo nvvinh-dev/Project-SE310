@@ -10,15 +10,24 @@ public class UserService : IUserService
     private readonly IUserRepository _userRepository;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ISecurityEventService _securityEventService;
+    private readonly IOtpDeliveryService _otpDeliveryService;
+    private readonly IOtpSendLimiter _otpSendLimiter;
+    private readonly IRequestContext _requestContext;
 
     public UserService(
         IUserRepository userRepository,
         IPasswordHasher passwordHasher,
-        ISecurityEventService securityEventService)
+        ISecurityEventService securityEventService,
+        IOtpDeliveryService otpDeliveryService,
+        IOtpSendLimiter otpSendLimiter,
+        IRequestContext requestContext)
     {
         _userRepository = userRepository;
         _passwordHasher = passwordHasher;
         _securityEventService = securityEventService;
+        _otpDeliveryService = otpDeliveryService;
+        _otpSendLimiter = otpSendLimiter;
+        _requestContext = requestContext;
     }
 
     public async Task<IReadOnlyList<UserResponse>> GetUsersAsync()
@@ -42,6 +51,11 @@ public class UserService : IUserService
 
         // D20: Phụ huynh tạo ở trạng thái chờ, không có mật khẩu. Nhân sự: hash ngay khi nhận, không lưu bản thô
         var selfManaged = request.Role == Roles.Parent;
+
+        // D54: xét hạn mức trước khi ghi, để 429 nghĩa là chưa có gì thay đổi
+        if (selfManaged && !CanSendInvitation(email))
+            return new UserResult(UserOutcome.InvitationLimitExceeded);
+
         var user = new User
         {
             Id = Guid.NewGuid(),
@@ -57,7 +71,10 @@ public class UserService : IUserService
         if (!await _userRepository.AddAsync(user))
             return new UserResult(UserOutcome.EmailTaken);
 
-        return new UserResult(UserOutcome.Success, ToResponse(user));
+        // Gửi lỗi thì vẫn giữ tài khoản chờ: xóa đi là mất dữ liệu Admin vừa nhập, còn gửi lại thì lúc nào cũng được
+        var invitationFailed = selfManaged && !await SendInvitationAsync(user);
+
+        return new UserResult(UserOutcome.Success, ToResponse(user), invitationFailed);
     }
 
     public async Task<UserResult> UpdateUserAsync(Guid id, UpdateUserRequest request)
@@ -172,9 +189,17 @@ public class UserService : IUserService
         if (user is null)
             return new UserResult(UserOutcome.UserNotFound);
 
+        var newRoleId = Roles.ToRoleId(request.Role);
+
+        // D20: sang Phụ huynh lần đầu thì mời kích hoạt. Tài khoản đang bị vô hiệu hóa thì chưa mời, Admin mở lại rồi gửi
+        // sau. D54: xét hạn mức trước khi ghi như lúc tạo tài khoản
+        var willInvite = user.IsActive && UserAccountRules.MustActivateAfterRoleChange(user.SelfManaged, newRoleId);
+        if (willInvite && !CanSendInvitation(user.LoginIdentifier))
+            return new UserResult(UserOutcome.InvitationLimitExceeded);
+
         // Trùng vai trò, đang chờ kích hoạt hay là Admin đang hoạt động cuối cùng do repository xét khi đã khóa
         // các Admin
-        var outcome = await _userRepository.ChangeRoleAsync(id, Roles.ToRoleId(request.Role));
+        var outcome = await _userRepository.ChangeRoleAsync(id, newRoleId);
 
         if (outcome != UserOutcome.Success)
             return new UserResult(outcome);
@@ -189,9 +214,46 @@ public class UserService : IUserService
             detail: request.Role);
 
         // Đọc lại thay vì sửa bản cũ: chuyển sang Phụ huynh lần đầu còn đổi cả chế độ tự quản và trạng thái chờ
-        var updated = await _userRepository.FindByIdAsync(id);
-        return new UserResult(UserOutcome.Success, ToResponse(updated!));
+        var updated = (await _userRepository.FindByIdAsync(id))!;
+        var invitationSent = willInvite && await SendInvitationAsync(updated);
+
+        return new UserResult(
+            UserOutcome.Success,
+            ToResponse(updated),
+            InvitationFailed: updated.PendingActivation && updated.IsActive && !invitationSent);
     }
+
+    // Chỉ gửi tới email đã lưu (D20). Mã cũ hết dùng được ngay khi mã mới được lưu
+    public async Task<UserResult> ResendInvitationAsync(Guid id)
+    {
+        var user = await _userRepository.FindByIdAsync(id);
+
+        if (user is null)
+            return new UserResult(UserOutcome.UserNotFound);
+
+        if (!user.PendingActivation)
+            return new UserResult(UserOutcome.NotPendingActivation);
+
+        if (!user.IsActive)
+            return new UserResult(UserOutcome.InvitationWhileInactive);
+
+        if (!CanSendInvitation(user.LoginIdentifier))
+            return new UserResult(UserOutcome.InvitationLimitExceeded);
+
+        return await _otpDeliveryService.SendAsync(user, OtpPurposes.Activation) switch
+        {
+            OtpDeliveryResult.Sent => new UserResult(UserOutcome.Success, ToResponse(user)),
+            // Vừa kích hoạt xong hoặc vừa bị khóa giữa lúc đọc và lúc lưu mã
+            OtpDeliveryResult.NotEligible => new UserResult(UserOutcome.NotPendingActivation),
+            _ => new UserResult(UserOutcome.InvitationNotSent)
+        };
+    }
+
+    private bool CanSendInvitation(string normalizedEmail)
+        => _otpSendLimiter.TryAcquire(_requestContext.IpAddress, normalizedEmail) == OtpSendDecision.Allowed;
+
+    private async Task<bool> SendInvitationAsync(User user)
+        => await _otpDeliveryService.SendAsync(user, OtpPurposes.Activation) == OtpDeliveryResult.Sent;
 
     // D20: email là login_identifier, chuẩn hóa trước khi lưu và trước khi so trùng
     private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
