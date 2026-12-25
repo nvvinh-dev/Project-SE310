@@ -6,7 +6,7 @@ import { ROLE_VIETNAMESE_LABELS } from "@/components/DashboardLayout";
 import type { Role } from "@/types/auth";
 import type { UserResponse } from "@/types/user";
 import { useChangeRole } from "../_lib/users-api";
-import { ROLES, roleRules } from "../_lib/user-rules";
+import { isSelfManaged, ROLES, roleRules } from "../_lib/user-rules";
 import { ApiErrorAlert } from "./ApiErrorAlert";
 import { RoleBadge } from "./UserBadges";
 
@@ -62,8 +62,7 @@ export function ChangeRoleModal({ user, onClose, onNext }: ChangeRoleModalProps)
         />
 
         <p className="text-xs text-on-surface-variant leading-relaxed">
-          Người này mất quyền của vai trò cũ ngay ở lần thao tác kế tiếp và phải đăng nhập lại. Trạng thái
-          hoạt động của tài khoản giữ nguyên.
+          Người này mất quyền của vai trò cũ ngay ở lần thao tác kế tiếp và phải đăng nhập lại.
         </p>
 
         <div className="flex items-center gap-3 pt-2">
@@ -106,6 +105,15 @@ export function ConfirmChangeRoleDialog({ user, role, onClose, onSuccess }: Conf
             <strong className="text-on-surface">{ROLE_VIETNAMESE_LABELS[user.role]}</strong> sang{" "}
             <strong className="text-on-surface">{ROLE_VIETNAMESE_LABELS[role]}</strong>?
           </p>
+          {role === "Parent" && !isSelfManaged(user) && (
+            <p>
+              Mật khẩu nhân sự sẽ hết hiệu lực. Người dùng cần kích hoạt qua email trước khi
+              đăng nhập hoặc liên kết với trẻ.
+            </p>
+          )}
+          {isSelfManaged(user) && (
+            <p>Chủ tài khoản vẫn tự quản lý email và mật khẩu sau khi đổi vai trò.</p>
+          )}
           <ApiErrorAlert error={changeRole.error} />
         </div>
       }

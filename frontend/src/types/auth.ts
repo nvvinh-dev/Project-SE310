@@ -1,11 +1,15 @@
 export type Role = "Admin" | "Teacher" | "Accountant" | "Medical" | "Parent";
 
-export interface LoginResponseData {
-  token: string;
-  expiresAtUtc: string;
+export interface AuthUser {
   userId: string;
   fullName: string;
   role: Role;
+  selfManaged: boolean;
+}
+
+export interface LoginResponseData extends AuthUser {
+  token: string;
+  expiresAtUtc: string;
 }
 
 export interface ApiResponse<T> {
