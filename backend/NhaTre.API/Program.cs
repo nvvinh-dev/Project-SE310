@@ -211,6 +211,23 @@ else
     builder.Services.AddControllers().ConfigureApplicationPartManager(manager =>
         manager.FeatureProviders.Add(new MockBankControllerRemover()));
 }
+// D20: khóa HMAC của mã OTP và tài khoản Gmail gửi thư, đều ở user-secrets. Thiếu thì ứng dụng vẫn chạy như
+// Supabase:*, chỉ các thao tác cần OTP không gửi được thư. Khóa có mà ngắn hơn 32 byte thì dừng lúc khởi động
+var otpHmacKey = builder.Configuration["Otp:HmacKey"];
+if (!string.IsNullOrWhiteSpace(otpHmacKey) && Encoding.UTF8.GetByteCount(otpHmacKey) < 32)
+    throw new InvalidOperationException("Otp:HmacKey trong user-secrets phải dài tối thiểu 32 byte.");
+builder.Services.AddSingleton(new OtpSettings(
+    string.IsNullOrWhiteSpace(otpHmacKey) ? null : Encoding.UTF8.GetBytes(otpHmacKey)));
+var smtpSettings = builder.Configuration.GetSection("Smtp").Get<SmtpSettings>() ?? new SmtpSettings();
+builder.Services.AddSingleton(smtpSettings);
+if (string.IsNullOrWhiteSpace(otpHmacKey) || !smtpSettings.IsConfigured)
+    Log.Warning("Chưa đặt đủ Otp:HmacKey, Smtp:Username, Smtp:Password trong user-secrets: không gửi được mã OTP");
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IOtpService, OtpService>();
+builder.Services.AddSingleton<IOtpSendLimiter, OtpSendLimiter>(); // D54: giữ bộ đếm trong bộ nhớ nên phải là Singleton
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+builder.Services.AddScoped<IOtpChallengeRepository, OtpChallengeRepository>();
+builder.Services.AddScoped<IOtpDeliveryService, OtpDeliveryService>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IValidator<CreateUserRequest>, CreateUserRequestValidator>();
@@ -351,6 +368,10 @@ const string LoginRateLimitPolicy = "LoginPolicy";
 // Gắn bằng [EnableRateLimiting] ở BankWebhooksController.
 const string WebhookRateLimitPolicy = "WebhookPolicy";
 
+// D54: xác nhận mã OTP, 30 lần/phút mỗi IP. Giới hạn 5 lần mỗi mã nằm ở OtpChallengeRepository, giới hạn gửi mã nằm ở
+// OtpSendLimiter vì phải đếm theo email.
+const string OtpVerifyRateLimitPolicy = "OtpVerifyPolicy";
+
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -376,15 +397,28 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0
             }));
 
+    options.AddPolicy(OtpVerifyRateLimitPolicy, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+
     // Giữ đúng khuôn ApiResponse<T> cho cả response 429 (D38). Message theo policy của endpoint: câu
     // "thử đăng nhập" chỉ đúng với LoginPolicy.
     options.OnRejected = async (context, cancellationToken) =>
     {
         var policyName = context.HttpContext.GetEndpoint()?.Metadata
             .GetMetadata<EnableRateLimitingAttribute>()?.PolicyName;
-        var message = policyName == WebhookRateLimitPolicy
-            ? "Gửi quá nhiều yêu cầu. Vui lòng đợi 1 phút rồi thử lại."
-            : "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng đợi 1 phút rồi thử lại.";
+        var message = policyName switch
+        {
+            WebhookRateLimitPolicy => "Gửi quá nhiều yêu cầu. Vui lòng đợi 1 phút rồi thử lại.",
+            OtpVerifyRateLimitPolicy => "Bạn đã nhập mã quá nhiều lần. Vui lòng đợi 1 phút rồi thử lại.",
+            _ => "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng đợi 1 phút rồi thử lại."
+        };
 
         context.HttpContext.Response.ContentType = "application/json";
         await context.HttpContext.Response.WriteAsJsonAsync(ApiResponse<object>.Fail(message), cancellationToken);
