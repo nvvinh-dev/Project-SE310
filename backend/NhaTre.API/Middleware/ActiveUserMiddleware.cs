@@ -34,12 +34,25 @@ public class ActiveUserMiddleware
             // NFR-SEC-08: đọc is_active, role_id và token_version trong cùng một truy vấn
             var record = await dbContext.Users
                 .Where(u => u.Id == userId)
-                .Select(u => new { u.IsActive, u.RoleId, u.TokenVersion })
+                .Select(u => new
+                {
+                    u.IsActive,
+                    u.RoleId,
+                    u.TokenVersion,
+                    PendingActivation = u.CredentialReference == null
+                })
                 .FirstOrDefaultAsync();
 
             if (record is null || !record.IsActive)
             {
                 await WriteUnauthorized(context, "Tài khoản đã bị vô hiệu hóa.");
+                return;
+            }
+
+            // D20: nhân sự vừa chuyển sang Phụ huynh lần đầu mất mật khẩu cũ, phải kích hoạt rồi đăng nhập lại
+            if (record.PendingActivation)
+            {
+                await WriteUnauthorized(context, "Tài khoản chưa được kích hoạt.");
                 return;
             }
 

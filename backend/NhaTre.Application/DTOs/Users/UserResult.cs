@@ -13,7 +13,15 @@ public enum UserOutcome
     AlreadyActive,
     SelfRoleChange,
     LastActiveAdminDemotion,
-    AlreadyHasRole
+    AlreadyHasRole,
+    PendingActivation,       // đổi vai trò khi đang chờ kích hoạt
+    SelfManagedEmail,        // Admin đổi email của tài khoản tự quản
+    SelfManagedPassword,     // Admin đặt lại mật khẩu của tài khoản tự quản
+    NotPendingActivation,    // gửi lại lời mời cho tài khoản không chờ kích hoạt
+    InvitationWhileInactive, // gửi lại lời mời khi tài khoản đang bị vô hiệu hóa
+    InvitationLimitExceeded, // D54
+    InvitationNotSent
 }
 
-public record UserResult(UserOutcome Outcome, UserResponse? User = null);
+// InvitationFailed: đã tạo hoặc đổi vai trò xong nhưng chưa gửi được lời mời, Admin phải bấm gửi lại
+public record UserResult(UserOutcome Outcome, UserResponse? User = null, bool InvitationFailed = false);

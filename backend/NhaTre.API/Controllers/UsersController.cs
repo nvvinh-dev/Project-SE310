@@ -10,7 +10,8 @@ using System.IdentityModel.Tokens.Jwt;
 namespace NhaTre.API.Controllers;
 
 // Chỉ Admin quản lý tài khoản (FR-USER-01): xem, tạo, sửa, vô hiệu hóa, mở lại, đặt lại mật khẩu;
-// và đổi vai trò (FR-USER-02). Không có DELETE: tài khoản chỉ bị vô hiệu hóa, không xóa cứng (D39 mục 7)
+// đổi vai trò (FR-USER-02); gửi lại lời mời kích hoạt (FR-AUTH-04). Không có DELETE: tài khoản chỉ bị vô hiệu hóa,
+// không xóa cứng (D39 mục 7)
 [ApiController]
 [Route("api/users")]
 [Authorize(Roles = Roles.Admin)]
@@ -68,7 +69,7 @@ public class UsersController : ControllerBase
 
         if (result.Outcome == UserOutcome.Success)
             return CreatedAtAction(nameof(GetUserById), new { id = result.User!.Id },
-                ApiResponse<UserResponse>.Ok(result.User));
+                ApiResponse<UserResponse>.Ok(result.User, InvitationMessage(result)));
 
         return ToActionResult(result);
     }
@@ -129,16 +130,32 @@ public class UsersController : ControllerBase
         return ToActionResult(result);
     }
 
+    // Không nhận body: chỉ gửi tới email đã lưu của tài khoản (D20)
+    [HttpPost("{id:guid}/resend-invitation")]
+    public async Task<ActionResult<ApiResponse<UserResponse>>> ResendInvitation(Guid id)
+    {
+        var result = await _userService.ResendInvitationAsync(id);
+
+        if (result.Outcome == UserOutcome.Success)
+            return Accepted(ApiResponse<UserResponse>.Ok(result.User!, "Đã gửi lại lời mời kích hoạt."));
+
+        return ToActionResult(result);
+    }
+
     // Người thực hiện lấy từ token, không nhận từ client (D44). ActiveUserMiddleware đã kiểm tra
     // claim sub là Guid hợp lệ trước khi vào đây
     private Guid GetActorUserId() => Guid.Parse(User.FindFirst(JwtRegisteredClaimNames.Sub)!.Value);
+
+    // Thao tác chính đã xong nên vẫn là 2xx, message báo phần chưa xong để Admin gửi lại
+    private static string? InvitationMessage(UserResult result)
+        => result.InvitationFailed ? "Chưa gửi được thư mời kích hoạt. Hãy bấm gửi lại lời mời sau ít phút." : null;
 
     // Dịch kết quả của Service sang status code cho các thao tác trả 200 khi thành công
     private ActionResult<ApiResponse<UserResponse>> ToActionResult(UserResult result)
     {
         return result.Outcome switch
         {
-            UserOutcome.Success => Ok(ApiResponse<UserResponse>.Ok(result.User!)),
+            UserOutcome.Success => Ok(ApiResponse<UserResponse>.Ok(result.User!, InvitationMessage(result))),
             UserOutcome.UserNotFound => NotFound(ApiResponse<UserResponse>.Fail("Không tìm thấy tài khoản.")),
             UserOutcome.EmailTaken => Conflict(ApiResponse<UserResponse>.Fail(
                 "Email này đã được dùng cho một tài khoản khác.")),
@@ -153,6 +170,20 @@ public class UsersController : ControllerBase
             UserOutcome.LastActiveAdminDemotion => Conflict(ApiResponse<UserResponse>.Fail(
                 "Không thể đổi vai trò của Admin đang hoạt động cuối cùng. Hệ thống phải luôn còn ít nhất một Admin.")),
             UserOutcome.AlreadyHasRole => Conflict(ApiResponse<UserResponse>.Fail("Tài khoản này đã có vai trò này.")),
+            UserOutcome.PendingActivation => Conflict(ApiResponse<UserResponse>.Fail(
+                "Tài khoản đang chờ kích hoạt nên chưa đổi được vai trò.")),
+            UserOutcome.SelfManagedEmail => Conflict(ApiResponse<UserResponse>.Fail(
+                "Chỉ chủ tài khoản mới đổi được email của tài khoản này.")),
+            UserOutcome.SelfManagedPassword => Conflict(ApiResponse<UserResponse>.Fail(
+                "Chỉ chủ tài khoản mới đặt được mật khẩu của tài khoản này.")),
+            UserOutcome.NotPendingActivation => Conflict(ApiResponse<UserResponse>.Fail(
+                "Tài khoản này không ở trạng thái chờ kích hoạt.")),
+            UserOutcome.InvitationWhileInactive => Conflict(ApiResponse<UserResponse>.Fail(
+                "Tài khoản đang bị vô hiệu hóa. Hãy mở lại trước khi gửi lời mời.")),
+            UserOutcome.InvitationLimitExceeded => StatusCode(StatusCodes.Status429TooManyRequests,
+                ApiResponse<UserResponse>.Fail("Đã gửi quá nhiều lời mời. Vui lòng đợi rồi thử lại.")),
+            UserOutcome.InvitationNotSent => StatusCode(StatusCodes.Status502BadGateway,
+                ApiResponse<UserResponse>.Fail("Chưa gửi được thư mời. Vui lòng thử lại sau ít phút.")),
             _ => throw new InvalidOperationException($"Kết quả thao tác tài khoản không xử lý: {result.Outcome}")
         };
     }

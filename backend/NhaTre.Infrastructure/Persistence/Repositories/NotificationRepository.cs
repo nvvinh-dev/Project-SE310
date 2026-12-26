@@ -20,11 +20,13 @@ public class NotificationRepository : INotificationRepository
 
     // Vẫn lọc role Phụ huynh dù child_guardians chỉ liên kết Phụ huynh: tài khoản có thể
     // đã bị đổi vai trò sau khi liên kết, mà chỉ Phụ huynh và Y tế nhận thông báo (BR-NOTIFICATION-01).
+    // Tài khoản chờ kích hoạt cũng không nhận (D20): phụ huynh có sẵn giữ liên kết trong lúc chờ.
     public async Task<IReadOnlyList<Guid>> GetActiveParentIdsOfChildAsync(Guid childId)
     {
         return await _dbContext.ChildGuardians
             .Where(cg => cg.ChildId == childId
                 && cg.GuardianUser.IsActive
+                && cg.GuardianUser.CredentialReference != null
                 && cg.GuardianUser.RoleId == ParentRoleId)
             .Select(cg => cg.GuardianUserId)
             .ToListAsync();
@@ -36,6 +38,7 @@ public class NotificationRepository : INotificationRepository
         return await _dbContext.ChildGuardians
             .Where(cg => cg.Child.ClassId == classId
                 && cg.GuardianUser.IsActive
+                && cg.GuardianUser.CredentialReference != null
                 && cg.GuardianUser.RoleId == ParentRoleId)
             .Select(cg => cg.GuardianUserId)
             .Distinct()
@@ -59,6 +62,7 @@ public class NotificationRepository : INotificationRepository
             .AnyAsync(cg => cg.ChildId == childId
                 && cg.GuardianUserId == userId
                 && cg.GuardianUser.IsActive
+                && cg.GuardianUser.CredentialReference != null
                 && cg.GuardianUser.RoleId == ParentRoleId);
     }
 
@@ -95,7 +99,7 @@ public class NotificationRepository : INotificationRepository
     private async Task<IReadOnlyList<Guid>> GetActiveUserIdsByRoleAsync(short roleId)
     {
         return await _dbContext.Users
-            .Where(u => u.RoleId == roleId && u.IsActive)
+            .Where(u => u.RoleId == roleId && u.IsActive && u.CredentialReference != null)
             .Select(u => u.Id)
             .ToListAsync();
     }

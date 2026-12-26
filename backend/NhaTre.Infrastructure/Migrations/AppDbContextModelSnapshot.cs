@@ -1308,7 +1308,7 @@ namespace NhaTre.Infrastructure.Migrations
 
                     b.ToTable("security_events", null, t =>
                         {
-                            t.HasCheckConstraint("CK_SecurityEvent_EventType", "event_type IN ('login_succeeded', 'login_failed', 'logout', 'role_changed', 'account_activation_changed', 'password_reset_by_admin', 'invoice_marked_paid', 'guardian_link_changed')");
+                            t.HasCheckConstraint("CK_SecurityEvent_EventType", "event_type IN ('login_succeeded', 'login_failed', 'logout', 'role_changed', 'account_activation_changed', 'password_reset_by_admin', 'self_service_completed', 'invoice_marked_paid', 'guardian_link_changed')");
                         });
                 });
 
@@ -1375,9 +1375,12 @@ namespace NhaTre.Infrastructure.Migrations
                         .HasColumnName("created_at");
 
                     b.Property<string>("CredentialReference")
-                        .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("credential_reference");
+
+                    b.Property<DateTime?>("EmailVerifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("email_verified_at");
 
                     b.Property<string>("FullName")
                         .IsRequired()
@@ -1393,9 +1396,19 @@ namespace NhaTre.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("login_identifier");
 
+                    b.Property<string>("OtpChallenge")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("otp_challenge");
+
                     b.Property<short>("RoleId")
                         .HasColumnType("smallint")
                         .HasColumnName("role_id");
+
+                    b.Property<bool>("SelfManaged")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("self_managed");
 
                     b.Property<int>("TokenVersion")
                         .ValueGeneratedOnAdd()
@@ -1413,7 +1426,12 @@ namespace NhaTre.Infrastructure.Migrations
                     b.HasIndex("RoleId")
                         .HasDatabaseName("ix_users_role_id");
 
-                    b.ToTable("users", (string)null);
+                    b.ToTable("users", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_User_Credential", "CASE WHEN self_managed THEN (credential_reference IS NULL) = (email_verified_at IS NULL) ELSE credential_reference IS NOT NULL END");
+
+                            t.HasCheckConstraint("CK_User_ParentSelfManaged", "role_id <> 5 OR self_managed");
+                        });
                 });
 
             modelBuilder.Entity("NhaTre.Domain.Entities.WeeklyMenu", b =>

@@ -1,4 +1,4 @@
 namespace NhaTre.Application.DTOs.Users;
 
-// Admin đặt lại mật khẩu thủ công, không có quên mật khẩu tự động (D20)
+// Admin đặt lại mật khẩu cho nhân sự chưa tự quản; tài khoản tự quản khôi phục bằng OTP (D20)
 public record ResetPasswordRequest(string NewPassword);

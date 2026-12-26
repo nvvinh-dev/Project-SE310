@@ -18,11 +18,12 @@ public class ChildGuardianRepository : IChildGuardianRepository
         _dbContext = dbContext;
     }
 
+    // D20: "đang hoạt động" là Admin không khóa và đã kích hoạt (có hash mật khẩu)
     public async Task<IReadOnlyList<GuardianResponse>> SearchActiveParentsAsync(string? search)
     {
         var query = _dbContext.Users
             .AsNoTracking()
-            .Where(u => u.RoleId == ParentRoleId && u.IsActive);
+            .Where(u => u.RoleId == ParentRoleId && u.IsActive && u.CredentialReference != null);
 
         // login_identifier đã lưu chữ thường nên chỉ cần hạ chữ họ tên
         if (search is not null)
@@ -35,7 +36,7 @@ public class ChildGuardianRepository : IChildGuardianRepository
     {
         return await SelectGuardians(_dbContext.Users
                 .AsNoTracking()
-                .Where(u => u.Id == userId && u.RoleId == ParentRoleId && u.IsActive))
+                .Where(u => u.Id == userId && u.RoleId == ParentRoleId && u.IsActive && u.CredentialReference != null))
             .FirstOrDefaultAsync();
     }
 
