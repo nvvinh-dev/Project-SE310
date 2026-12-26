@@ -45,15 +45,17 @@ namespace NhaTre.Infrastructure.Migrations
             // D20: Phụ huynh có sẵn chuyển sang tự quản, phải chạy trước khi thêm hai CHECK của users. Giữ nguyên
             // id, is_active và mọi liên kết trẻ (child_guardians không bị đụng tới).
             //
-            // Tài khoản demo dùng chung (@demo.nhatre.local) không có hộp thư thật nên không nhận được mã kích
-            // hoạt: giữ mật khẩu đang dùng, coi như đã xác minh, không thu hồi phiên
+            // Ngoại lệ: tài khoản Phụ huynh trong danh sách demo đã duyệt không có hộp thư thật nên không nhận được mã
+            // kích hoạt: giữ mật khẩu đang dùng, coi như đã xác minh, không thu hồi phiên. Ghi rõ từng email, không
+            // lọc theo tên miền, để tài khoản ngoài danh sách không được bỏ qua bước xác minh
             migrationBuilder.Sql("""
                 UPDATE users
                 SET self_managed = TRUE, email_verified_at = now()
-                WHERE role_id = 5 AND login_identifier LIKE '%@demo.nhatre.local';
+                WHERE role_id = 5 AND login_identifier IN ('thu.ph@demo.nhatre.local');
                 """);
 
-            // Phụ huynh còn lại: hủy mật khẩu do Admin đặt và thu hồi phiên (D48), chờ chủ tài khoản kích hoạt
+            // Phụ huynh còn lại, kể cả tài khoản kiểm thử ngoài danh sách trên: hủy mật khẩu do Admin đặt và thu hồi
+            // phiên (D48), chờ chủ tài khoản kích hoạt
             migrationBuilder.Sql("""
                 UPDATE users
                 SET self_managed = TRUE, credential_reference = NULL, token_version = token_version + 1
