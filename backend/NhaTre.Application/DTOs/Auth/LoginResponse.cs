@@ -5,4 +5,5 @@ public record LoginResponse(
     DateTime ExpiresAtUtc,
     Guid UserId,
     string FullName,
-    string Role);
+    string Role,
+    bool SelfManaged); // giao diện chỉ hiện đổi mật khẩu, đổi email khi true (D20)

@@ -34,4 +34,17 @@ public class AuthRepository : IAuthRepository
             .Where(u => u.Id == userId)
             .ExecuteUpdateAsync(s => s.SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1));
     }
+
+    // D48: thu hồi mọi phiên, kể cả phiên đang dùng. D20: hủy mã OTP đang chờ
+    public async Task<bool> ChangePasswordAsync(Guid userId, string currentHash, string newHash)
+    {
+        var updatedRows = await _dbContext.Users
+            .Where(u => u.Id == userId && u.IsActive && u.SelfManaged && u.CredentialReference == currentHash)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(u => u.CredentialReference, newHash)
+                .SetProperty(u => u.OtpChallenge, (OtpChallenge?)null)
+                .SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1));
+
+        return updatedRows == 1;
+    }
 }

@@ -64,20 +64,22 @@ public class UserRepository : IUserRepository
         }
     }
 
-    public async Task<bool> UpdateProfileAsync(Guid id, string fullName, string normalizedEmail)
+    // D20: với tài khoản tự quản, câu UPDATE chỉ khớp khi email gửi lên đúng là email đang lưu. Không có điều
+    // kiện này thì Admin sửa họ tên đúng lúc chủ tài khoản đổi email sẽ ghi đè lại email cũ
+    public async Task<UserOutcome> UpdateProfileAsync(Guid id, string fullName, string normalizedEmail)
     {
         try
         {
-            await _dbContext.Users
-                .Where(u => u.Id == id)
+            var updatedRows = await _dbContext.Users
+                .Where(u => u.Id == id && (!u.SelfManaged || u.LoginIdentifier == normalizedEmail))
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(u => u.FullName, fullName)
                     .SetProperty(u => u.LoginIdentifier, normalizedEmail));
-            return true;
+            return updatedRows == 1 ? UserOutcome.Success : UserOutcome.SelfManagedEmail;
         }
         catch (PostgresException exception) when (IsUniqueViolation(exception))
         {
-            return false;
+            return UserOutcome.EmailTaken;
         }
     }
 
@@ -101,11 +103,13 @@ public class UserRepository : IUserRepository
         if (outcome != UserOutcome.Success)
             return outcome;
 
-        // D48: tăng token_version trong cùng câu UPDATE để mọi token cũ của người này hết hiệu lực
+        // D48: tăng token_version trong cùng câu UPDATE để mọi token cũ của người này hết hiệu lực.
+        // D20: khóa thì hủy luôn mã OTP đang chờ
         await _dbContext.Users
             .Where(u => u.Id == id)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(u => u.IsActive, false)
+                .SetProperty(u => u.OtpChallenge, (OtpChallenge?)null)
                 .SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1));
 
         await transaction.CommitAsync();
@@ -123,22 +127,36 @@ public class UserRepository : IUserRepository
         var target = await _dbContext.Users
             .AsNoTracking()
             .Where(u => u.Id == id)
-            .Select(u => new { u.RoleId, u.IsActive })
+            .Select(u => new { u.RoleId, u.IsActive, u.SelfManaged, PendingActivation = u.CredentialReference == null })
             .FirstOrDefaultAsync();
 
         if (target is null)
             return UserOutcome.UserNotFound;
 
-        var outcome = UserAccountRules.CheckRoleChange(target.RoleId, target.IsActive, newRoleId, activeAdminIds.Count);
+        var outcome = UserAccountRules.CheckRoleChange(
+            target.RoleId, target.IsActive, target.PendingActivation, newRoleId, activeAdminIds.Count);
         if (outcome != UserOutcome.Success)
             return outcome;
 
-        // D48: tăng token_version cùng câu UPDATE, buộc người này đăng nhập lại để nhận token mang vai trò mới
+        var mustActivate = UserAccountRules.MustActivateAfterRoleChange(target.SelfManaged, newRoleId);
+
+        // D48: tăng token_version cùng câu UPDATE, buộc người này đăng nhập lại để nhận token mang vai trò mới.
+        // D20: đổi vai trò thì hủy mã OTP đang chờ; sang Phụ huynh lần đầu thì hủy cả mật khẩu do Admin đặt
         await _dbContext.Users
             .Where(u => u.Id == id)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(u => u.RoleId, newRoleId)
-                .SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1));
+            .ExecuteUpdateAsync(setters =>
+            {
+                setters
+                    .SetProperty(u => u.RoleId, newRoleId)
+                    .SetProperty(u => u.OtpChallenge, (OtpChallenge?)null)
+                    .SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1);
+
+                if (mustActivate)
+                    setters
+                        .SetProperty(u => u.SelfManaged, true)
+                        .SetProperty(u => u.CredentialReference, (string?)null)
+                        .SetProperty(u => u.EmailVerifiedAt, (DateTime?)null);
+            });
 
         await transaction.CommitAsync();
         return UserOutcome.Success;
@@ -155,13 +173,15 @@ public class UserRepository : IUserRepository
     }
 
     // D48: mật khẩu cũ coi như đã lộ thì token cũ cũng vậy — tăng token_version cùng câu UPDATE
-    public async Task ResetPasswordAsync(Guid id, string passwordHash)
+    public async Task<bool> ResetPasswordAsync(Guid id, string passwordHash)
     {
-        await _dbContext.Users
-            .Where(u => u.Id == id)
+        var updatedRows = await _dbContext.Users
+            .Where(u => u.Id == id && !u.SelfManaged)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(u => u.CredentialReference, passwordHash)
                 .SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1));
+
+        return updatedRows == 1;
     }
 
     // D39 mục 7: số Admin đang hoạt động phải được đếm khi đã khóa, trong cùng transaction với câu UPDATE.

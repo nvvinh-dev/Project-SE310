@@ -36,7 +36,9 @@ public class AuthService : IAuthService
             return null;
         }
 
-        if (!_passwordHasher.Verify(user.CredentialReference, request.Password))
+        // D20: chờ kích hoạt thì chưa có mật khẩu để so. Trả cùng kết quả với email lạ, không báo riêng
+        if (user.CredentialReference is null
+            || !_passwordHasher.Verify(user.CredentialReference, request.Password))
         {
             await RecordLoginFailedAsync(normalizedEmail, user.Id);
             return null;
@@ -62,7 +64,8 @@ public class AuthService : IAuthService
             tokenResult.ExpiresAtUtc,
             user.Id,
             user.FullName,
-            roleClaim);
+            roleClaim,
+            user.SelfManaged);
     }
 
     // D20: JWT không chứa PII nên họ tên phải đọc lại từ DB, không lấy từ claim
@@ -76,7 +79,8 @@ public class AuthService : IAuthService
         return new CurrentUserResponse(
             user.Id,
             user.FullName,
-            Roles.FromRoleId(user.RoleId));
+            Roles.FromRoleId(user.RoleId),
+            user.SelfManaged);
     }
 
     // D48: tăng token_version làm mọi token đã phát của người dùng mất hiệu lực trên mọi thiết

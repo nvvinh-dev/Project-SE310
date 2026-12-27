@@ -13,11 +13,11 @@ public class SecurityEventConfiguration : IEntityTypeConfiguration<SecurityEvent
         builder.HasIndex(e => e.OccurredAt);
         builder.HasIndex(e => e.TargetUserId);
 
-        // Danh sách đóng 8 sự kiện của D50
+        // Danh sách đóng 9 sự kiện của D50
         builder.ToTable(t => t.HasCheckConstraint(
             "CK_SecurityEvent_EventType",
             "event_type IN ('login_succeeded', 'login_failed', 'logout', 'role_changed', " +
-            "'account_activation_changed', 'password_reset_by_admin', 'invoice_marked_paid', " +
+            "'account_activation_changed', 'password_reset_by_admin', 'self_service_completed', 'invoice_marked_paid', " +
             "'guardian_link_changed')"));
 
         builder.HasOne<User>()

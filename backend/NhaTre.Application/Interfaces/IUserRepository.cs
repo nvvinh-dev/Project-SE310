@@ -13,7 +13,9 @@ public interface IUserRepository
 
     // false khi unique index của email chặn (request khác vừa dùng email này)
     Task<bool> AddAsync(User user);
-    Task<bool> UpdateProfileAsync(Guid id, string fullName, string normalizedEmail);
+
+    // EmailTaken như AddAsync; SelfManagedEmail khi chủ tài khoản tự quản vừa đổi email giữa lúc đọc và lúc ghi
+    Task<UserOutcome> UpdateProfileAsync(Guid id, string fullName, string normalizedEmail);
 
     // Hai method này khóa các Admin đang hoạt động rồi mới xét quy tắc và ghi, trong cùng một transaction
     // (D39 mục 7)
@@ -22,5 +24,7 @@ public interface IUserRepository
 
     // false khi tài khoản đã hoạt động lúc UPDATE chạy
     Task<bool> ActivateAsync(Guid id);
-    Task ResetPasswordAsync(Guid id, string passwordHash);
+
+    // false khi tài khoản đã là tự quản lúc UPDATE chạy (D20)
+    Task<bool> ResetPasswordAsync(Guid id, string passwordHash);
 }
