@@ -18,7 +18,7 @@ interface ResetPasswordModalProps {
   onNext: (newPassword: string) => void;
 }
 
-// Bước 1: nhập mật khẩu mới. Admin đặt lại thủ công, không có quên mật khẩu tự động (D20)
+// Bước 1: chỉ đặt lại mật khẩu cho nhân sự chưa tự quản (D20).
 export function ResetPasswordModal({ user, onClose, onNext }: ResetPasswordModalProps) {
   const {
     register,
@@ -36,7 +36,7 @@ export function ResetPasswordModal({ user, onClose, onNext }: ResetPasswordModal
       title="Đặt lại mật khẩu"
       description="Đặt mật khẩu mới rồi tự gửi cho người dùng. Mật khẩu không hiện lại sau khi lưu."
     >
-      <form onSubmit={handleSubmit((values) => onNext(values.newPassword))} noValidate className="space-y-4">
+      <form method="post" onSubmit={handleSubmit((values) => onNext(values.newPassword))} noValidate className="space-y-4">
         <div className="rounded-2xl border border-slate-200/90 bg-surface-container-lowest p-4">
           <p className="font-semibold text-on-surface break-words">{user.fullName}</p>
           <p className="text-xs text-on-surface-variant break-all">{user.email}</p>

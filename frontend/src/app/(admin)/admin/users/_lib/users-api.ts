@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/axios";
+import { usePrivateMutation } from "@/lib/usePrivateMutation";
 import type { ApiResponse } from "@/types/auth";
 import type {
   ChangeRoleRequest,
@@ -24,13 +25,21 @@ export function useUsers() {
   });
 }
 
-// Mọi thao tác ghi đều trả về tài khoản sau khi đổi. Xong thì tải lại danh sách, kể cả khi lỗi:
+// Tải lại danh sách kể cả khi lỗi:
 // 404/409 thường do Admin khác vừa đổi tài khoản đó, danh sách đang hiện đã cũ
 function useUserMutation<TVariables>(request: (variables: TVariables) => Promise<UserResponse>) {
   const queryClient = useQueryClient();
 
+  return usePrivateMutation(request, () => queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY }));
+}
+
+export function useResendInvitation() {
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: request,
+    mutationFn: async (id: string) => {
+      // Máy chủ chỉ gửi tới email đã lưu, không nhận địa chỉ thay thế.
+      await apiClient.post<ApiResponse<null>>(`/api/users/${id}/resend-invitation`);
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY }),
   });
 }

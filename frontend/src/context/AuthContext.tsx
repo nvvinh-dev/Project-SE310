@@ -9,6 +9,7 @@ import {
   useRef,
   ReactNode,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   apiClient,
   getStoredToken,
@@ -17,13 +18,7 @@ import {
   toApiError,
   ApiError,
 } from "@/lib/axios";
-import type { ApiResponse, LoginResponseData, Role } from "@/types/auth";
-
-interface AuthUser {
-  userId: string;
-  fullName: string;
-  role: Role;
-}
+import type { ApiResponse, AuthUser, LoginResponseData } from "@/types/auth";
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -31,24 +26,30 @@ interface AuthContextValue {
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  clearSession: (notice?: string) => void;
+  loginNotice: string;
+  dismissLoginNotice: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
+  const [loginNotice, setLoginNotice] = useState("");
   const [user, setUser] = useState<AuthUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const logoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Tách clearSession (hủy timer, xóa state, xóa token local) - Không gọi API
-  const clearSession = useCallback(() => {
+  const clearSession = useCallback((notice = "") => {
     if (logoutTimerRef.current) clearTimeout(logoutTimerRef.current);
     setToken(null);
     setUser(null);
     setAuthToken(null);
-  }, []);
-
+    queryClient.clear();
+    setLoginNotice(notice);
+  }, [queryClient]);
 
   const logout = useCallback(async () => {
     try {
@@ -83,9 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setAuthToken(storedToken);
       try {
-        const res = await apiClient.get<
-          ApiResponse<{ userId: string; fullName: string; role: Role }>
-        >("/api/auth/me");
+        const res = await apiClient.get<ApiResponse<AuthUser>>("/api/auth/me");
         if (!res.data.success || !res.data.data) {
           setAuthToken(null);
           return;
@@ -96,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           userId: res.data.data.userId,
           fullName: res.data.data.fullName,
           role: res.data.data.role,
+          selfManaged: res.data.data.selfManaged,
         });
 
         const storedExpiry = getStoredExpiresAt();
@@ -132,11 +132,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         );
       }
 
-      const { token: newToken, userId, fullName, role, expiresAtUtc } = loginData;
+      const { token: newToken, userId, fullName, role, selfManaged, expiresAtUtc } = loginData;
 
       setAuthToken(newToken, expiresAtUtc); 
       setToken(newToken);
-      setUser({ userId, fullName, role });
+      setLoginNotice("");
+      setUser({ userId, fullName, role, selfManaged });
       scheduleAutoLogout(expiresAtUtc);
     } catch (err) {
       if (err instanceof ApiError) throw err; 
@@ -145,7 +146,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, login, logout }}>
+    <AuthContext.Provider value={{
+      user, token, isLoading, login, logout, clearSession,
+      loginNotice, dismissLoginNotice: () => setLoginNotice(""),
+    }}>
       {children}
     </AuthContext.Provider>
   );

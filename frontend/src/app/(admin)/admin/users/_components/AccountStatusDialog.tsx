@@ -29,7 +29,12 @@ export function AccountStatusDialog({ user, activate, onClose, onSuccess }: Acco
       confirmText={activate ? "Mở lại" : "Vô hiệu hóa"}
       message={
         <div className="space-y-3">
-          {activate ? (
+          {activate && user.pendingActivation ? (
+            <p>
+              Mở lại tài khoản <strong className="wrap-anywhere">{user.fullName}</strong>?
+              Tài khoản vẫn chờ kích hoạt. Hãy gửi lại lời mời để người dùng nhận mã mới.
+            </p>
+          ) : activate ? (
             <p>
               Mở lại tài khoản <strong className="text-on-surface break-words">{user.fullName}</strong>? Người
               này đăng nhập lại được với vai trò{" "}
