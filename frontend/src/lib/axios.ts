@@ -48,12 +48,15 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
-// Response interceptor — CHỈ auto-redirect khi 401 KHÔNG đến từ chính login
+// Response interceptor — CHỈ auto-redirect khi 401 KHÔNG đến từ login hay từ bước khôi phục phiên.
+// Khôi phục phiên lỗi thì AuthContext tự xóa token, RoleGuard lo các trang cần đăng nhập; chuyển trang
+// ở đây sẽ đẩy người dùng khỏi trang công khai /activate và /forgot-password.
 apiClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError) => {
     const isLoginRequest = error.config?.url?.includes("/api/auth/login");
-    if (error.response?.status === 401 && !isLoginRequest) {
+    const isSessionRestore = error.config?.url?.includes("/api/auth/me");
+    if (error.response?.status === 401 && !isLoginRequest && !isSessionRestore) {
       setAuthToken(null);
       if (typeof window !== "undefined") {
         // Cố ý tải lại hẳn trang thay vì chuyển trang phía client: interceptor nằm

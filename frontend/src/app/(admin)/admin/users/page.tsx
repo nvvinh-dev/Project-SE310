@@ -6,7 +6,6 @@ import {
   Button,
   EmptyState,
   ErrorAlert,
-  Icons,
   Input,
   LoadingSpinner,
   NoticeBanner,
@@ -70,6 +69,11 @@ type DialogState =
   | { type: "setActive"; user: UserResponse; activate: boolean }
   | null;
 
+interface Notice {
+  role: "status" | "alert";
+  message: string;
+}
+
 export default function UsersPage() {
   const { user: currentUser } = useAuth();
   const usersQuery = useUsers();
@@ -91,7 +95,7 @@ export default function UsersPage() {
   }
 
   const [dialog, setDialog] = useState<DialogState>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
 
   const { register, control, reset } = useForm<FilterValues>({ defaultValues: EMPTY_FILTERS });
   const [search, roleFilter, statusFilter] = useWatch({ control, name: ["search", "role", "status"] });
@@ -108,7 +112,8 @@ export default function UsersPage() {
   }
 
   useEffect(() => {
-    if (!notice) return;
+    // Cảnh báo cần Admin làm tiếp thì giữ tới khi đóng hoặc gửi lại lời mời
+    if (!notice || notice.role === "alert") return;
     const timer = setTimeout(() => setNotice(null), 6000);
     return () => clearTimeout(timer);
   }, [notice]);
@@ -143,9 +148,9 @@ export default function UsersPage() {
 
   const closeDialog = () => setDialog(null);
 
-  const finish = (message: string) => {
+  const finish = (message: string, warning: string | null = null) => {
     setDialog(null);
-    setNotice(message);
+    setNotice(warning ? { role: "alert", message: `${message} ${warning}` } : { role: "status", message });
   };
 
   const actions: UserActionHandlers = {
@@ -157,7 +162,7 @@ export default function UsersPage() {
       resend.mutate(user.id, {
         onSuccess: () => {
           waitForResend(user.id);
-          setNotice(`Đã gửi lại lời mời tới ${user.email}.`);
+          setNotice({ role: "status", message: `Đã gửi lại lời mời tới ${user.email}.` });
         },
         onError: (error) => {
           if (toApiError(error).status === 429) waitForResend(user.id);
@@ -199,25 +204,12 @@ export default function UsersPage() {
         <NoticeBanner role="alert" message={toApiError(resend.error).message} onClose={resend.reset} />
       )}
       {notice && (
-        <div
-          role="status"
-          className="rounded-2xl border border-primary/20 bg-primary-fixed/30 p-4 flex items-start justify-between gap-3"
-        >
-          <div className="flex items-start gap-3">
-            <span className="text-primary shrink-0">
-              <Icons.Check />
-            </span>
-            <p className="text-sm font-semibold text-on-surface wrap-anywhere">{notice}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setNotice(null)}
-            aria-label="Đóng thông báo"
-            className="shrink-0 p-1 rounded-full text-outline hover:bg-surface-container-low hover:text-on-surface transition-colors cursor-pointer"
-          >
-            <Icons.Close />
-          </button>
-        </div>
+        <NoticeBanner
+          role={notice.role}
+          message={notice.message}
+          onClose={() => setNotice(null)}
+          className="wrap-anywhere"
+        />
       )}
 
       <form
@@ -353,11 +345,14 @@ export default function UsersPage() {
       {dialog?.type === "create" && (
         <CreateUserModal
           onClose={closeDialog}
-          onSuccess={(user) => {
+          onSuccess={({ user, warning }) => {
             if (user.pendingActivation) waitForResend(user.id);
-            finish(user.pendingActivation
-              ? `Đã gửi lời mời kích hoạt tới ${user.email}.`
-              : `Đã tạo tài khoản cho ${user.fullName}.`);
+            finish(
+              user.pendingActivation && !warning
+                ? `Đã gửi lời mời kích hoạt tới ${user.email}.`
+                : `Đã tạo tài khoản cho ${user.fullName}.`,
+              warning
+            );
           }}
         />
       )}
@@ -383,9 +378,9 @@ export default function UsersPage() {
           user={dialog.user}
           role={dialog.role}
           onClose={closeDialog}
-          onSuccess={(user) => {
+          onSuccess={({ user, warning }) => {
             if (user.isActive && user.pendingActivation) waitForResend(user.id);
-            finish(`Đã đổi vai trò của ${user.fullName} sang ${ROLE_VIETNAMESE_LABELS[user.role]}.`);
+            finish(`Đã đổi vai trò của ${user.fullName} sang ${ROLE_VIETNAMESE_LABELS[user.role]}.`, warning);
           }}
         />
       )}

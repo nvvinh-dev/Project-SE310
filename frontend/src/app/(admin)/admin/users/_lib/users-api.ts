@@ -27,7 +27,7 @@ export function useUsers() {
 
 // Tải lại danh sách kể cả khi lỗi:
 // 404/409 thường do Admin khác vừa đổi tài khoản đó, danh sách đang hiện đã cũ
-function useUserMutation<TVariables>(request: (variables: TVariables) => Promise<UserResponse>) {
+function useUserMutation<TVariables, TResult>(request: (variables: TVariables) => Promise<TResult>) {
   const queryClient = useQueryClient();
 
   return usePrivateMutation(request, () => queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY }));
@@ -49,9 +49,20 @@ async function unwrap(promise: Promise<{ data: ApiResponse<UserResponse> }>): Pr
   return res.data.data as UserResponse;
 }
 
+export interface InvitationResult {
+  user: UserResponse;
+  warning: string | null;
+}
+
+// FR-AUTH-04: tài khoản đã lưu nhưng thư mời gửi lỗi thì API vẫn trả 2xx, phần chưa xong nằm ở message
+async function unwrapInvitation(promise: Promise<{ data: ApiResponse<UserResponse> }>): Promise<InvitationResult> {
+  const res = await promise;
+  return { user: res.data.data as UserResponse, warning: res.data.message };
+}
+
 export function useCreateUser() {
   return useUserMutation((body: CreateUserRequest) =>
-    unwrap(apiClient.post<ApiResponse<UserResponse>>("/api/users", body))
+    unwrapInvitation(apiClient.post<ApiResponse<UserResponse>>("/api/users", body))
   );
 }
 
@@ -63,7 +74,7 @@ export function useUpdateUser() {
 
 export function useChangeRole() {
   return useUserMutation(({ id, body }: { id: string; body: ChangeRoleRequest }) =>
-    unwrap(apiClient.post<ApiResponse<UserResponse>>(`/api/users/${id}/change-role`, body))
+    unwrapInvitation(apiClient.post<ApiResponse<UserResponse>>(`/api/users/${id}/change-role`, body))
   );
 }
 
