@@ -23,9 +23,12 @@ interface AccountValues extends NewPasswordValues {
 
 type Step = "password" | "email" | "confirm";
 
+const OTP_VALID_MS = 10 * 60_000; // D20
+
 export function AccountSettings() {
   const [step, setStep] = useState<Step | null>(null);
-  const [targetEmail, setTargetEmail] = useState("");
+  // Lần gửi mã đổi email gần nhất, giữ lại khi đóng hộp thoại để người dùng mở hộp thư lấy mã
+  const [sent, setSent] = useState<{ email: string; expiresAt: number } | null>(null);
   const { clearSession } = useAuth();
   const request = useAccountRequest();
   const resend = useCooldown();
@@ -36,8 +39,12 @@ export function AccountSettings() {
   function switchStep(next: Step | null, email = "") {
     reset({ newEmail: email });
     request.reset();
-    setTargetEmail(email);
     setStep(next);
+  }
+
+  // Còn mã trong hạn thì vào thẳng bước nhập hai mã, không bắt xin mã mới
+  function openStep(fallback: "password" | "email") {
+    switchStep(sent && Date.now() < sent.expiresAt ? "confirm" : fallback);
   }
 
   const wait = step === "email" ? Math.max(resend.seconds, retry.seconds) : retry.seconds;
@@ -56,7 +63,8 @@ export function AccountSettings() {
         onSuccess: () => {
           if (step === "email") {
             // Xóa mật khẩu ngay khi chuyển bước. Gửi lại cần nhập lại mật khẩu hiện tại.
-            switchStep("confirm", newEmail.trim());
+            switchStep("confirm");
+            setSent({ email: newEmail.trim(), expiresAt: Date.now() + OTP_VALID_MS });
             resend.start();
             return;
           }
@@ -68,6 +76,8 @@ export function AccountSettings() {
         },
         onError: (error) => {
           if (error.status === 429) retry.start();
+          // Máy chủ lưu mã mới trước khi gửi thư, nên gửi lỗi thì mã cũ cũng không dùng được nữa.
+          if (step === "email" && (!error.status || error.status >= 500)) setSent(null);
         },
       }
     );
@@ -81,7 +91,7 @@ export function AccountSettings() {
         icon={<Icons.User />}
         className="min-h-11 shrink-0 sm:min-h-0"
         aria-haspopup="dialog"
-        onClick={() => switchStep("password")}
+        onClick={() => openStep("password")}
       >
         Tài khoản
       </Button>
@@ -110,7 +120,7 @@ export function AccountSettings() {
               aria-pressed={step !== "password"}
               disabled={request.isPending}
               className="min-h-11 flex-1"
-              onClick={() => { if (step === "password") switchStep("email"); }}
+              onClick={() => { if (step === "password") openStep("email"); }}
             >
               Đổi email
             </Button>
@@ -122,7 +132,7 @@ export function AccountSettings() {
                 {step === "confirm" ? (
                   <>
                     <p role="status" className="text-sm text-on-surface-variant wrap-anywhere">
-                      Nhập hai mã riêng đã gửi tới email hiện tại và <strong>{targetEmail}</strong>.
+                      Nhập hai mã riêng đã gửi tới email hiện tại và <strong>{sent?.email}</strong>.
                       Mỗi mã gồm 6 chữ số, có hiệu lực 10 phút và tối đa 5 lần thử.
                     </p>
                     <OtpField name="oldEmailOtp" label="Mã OTP ở email hiện tại" />
@@ -130,7 +140,7 @@ export function AccountSettings() {
                     <Button
                       variant="outline"
                       className="min-h-11 w-full"
-                      onClick={() => switchStep("email", targetEmail)}
+                      onClick={() => switchStep("email", sent?.email)}
                       disabled={!!resend.seconds || !!retry.seconds}
                     >
                       {resend.seconds ? `Gửi lại sau ${resend.seconds}s` : "Nhập lại mật khẩu để gửi mã mới"}

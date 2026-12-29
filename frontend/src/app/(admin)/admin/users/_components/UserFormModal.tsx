@@ -5,7 +5,7 @@ import { Button, Input, Modal, Select } from "@/components";
 import { ROLE_VIETNAMESE_LABELS } from "@/components/DashboardLayout";
 import type { Role } from "@/types/auth";
 import type { UserResponse } from "@/types/user";
-import { useCreateUser, useUpdateUser } from "../_lib/users-api";
+import { useCreateUser, useUpdateUser, type InvitationResult } from "../_lib/users-api";
 import { ROLES, emailRules, fullNameRules, isSelfManaged, passwordRules, roleRules } from "../_lib/user-rules";
 import { ApiErrorAlert } from "./ApiErrorAlert";
 
@@ -21,7 +21,7 @@ interface CreateUserFormValues {
 
 interface CreateUserModalProps {
   onClose: () => void;
-  onSuccess: (user: UserResponse) => void;
+  onSuccess: (result: InvitationResult) => void;
 }
 
 export function CreateUserModal({ onClose, onSuccess }: CreateUserModalProps) {
