@@ -55,7 +55,7 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError) => {
     const isLoginRequest = error.config?.url?.includes("/api/auth/login");
-    const isSessionRestore = error.config?.url?.includes("/api/auth/me");
+    const isSessionRestore = error.config?.url === "/api/auth/me";
     if (error.response?.status === 401 && !isLoginRequest && !isSessionRestore) {
       setAuthToken(null);
       if (typeof window !== "undefined") {
